@@ -1,0 +1,50 @@
+[
+	{
+		"key": null,
+		"web": false,
+		"storage": false,
+		"markdown": "## What you can use here\n\nNo outside sources are configured on this install. Everything you can\nlearn is already in the CRM — email threads, meetings, signature\nblocks — and `read_crm_history` reads all of it for free. That is\noften enough to settle who somebody is. Record what it shows, and\nleave the rest empty."
+	},
+	{
+		"key": null,
+		"web": false,
+		"storage": true,
+		"markdown": "## What you can use here\n\nAvailable:\n- **Picture storage** — somewhere to keep a logo or a profile photo. Without it a record has no picture at all, because the URLs these sources hand back expire and are never stored as they are.\n\nNot configured here, so do not plan around them:\n- Web research\n- Company brand data\n- LinkedIn\n\nTheir tools will tell you the same thing if you call them. Note what\nyou could not check rather than guessing at it."
+	},
+	{
+		"key": null,
+		"web": true,
+		"storage": false,
+		"markdown": "## What you can use here\n\nAvailable:\n- **Web research** — open-web context with citations, and the search that finds a LinkedIn slug in the first place.\n\nNot configured here, so do not plan around them:\n- Company brand data\n- LinkedIn\n- Picture storage\n\nTheir tools will tell you the same thing if you call them. Note what\nyou could not check rather than guessing at it."
+	},
+	{
+		"key": null,
+		"web": true,
+		"storage": true,
+		"markdown": "## What you can use here\n\nAvailable:\n- **Web research** — open-web context with citations, and the search that finds a LinkedIn slug in the first place.\n- **Picture storage** — somewhere to keep a logo or a profile photo. Without it a record has no picture at all, because the URLs these sources hand back expire and are never stored as they are.\n\nNot configured here, so do not plan around them:\n- Company brand data\n- LinkedIn\n\nTheir tools will tell you the same thing if you call them. Note what\nyou could not check rather than guessing at it."
+	},
+	{
+		"key": "ctx",
+		"web": false,
+		"storage": false,
+		"markdown": "## What you can use here\n\nAvailable:\n- **Company brand data** — a company's logo, industry, location and socials from its domain.\n- **LinkedIn** — a person read back from a LinkedIn URL you already hold — their real name, bio, current title and employer, every earlier role with its dates, their education and their other public profiles, all self-reported and so authoritative on identity.\n\nNot configured here, so do not plan around them:\n- Web research\n- Picture storage\n\nTheir tools will tell you the same thing if you call them. Note what\nyou could not check rather than guessing at it."
+	},
+	{
+		"key": "ctx",
+		"web": false,
+		"storage": true,
+		"markdown": "## What you can use here\n\nAvailable:\n- **Company brand data** — a company's logo, industry, location and socials from its domain.\n- **LinkedIn** — a person read back from a LinkedIn URL you already hold — their real name, bio, current title and employer, every earlier role with its dates, their education and their other public profiles, all self-reported and so authoritative on identity.\n- **Picture storage** — somewhere to keep a logo or a profile photo. Without it a record has no picture at all, because the URLs these sources hand back expire and are never stored as they are.\n\nNot configured here, so do not plan around them:\n- Web research\n\nTheir tools will tell you the same thing if you call them. Note what\nyou could not check rather than guessing at it."
+	},
+	{
+		"key": "ctx",
+		"web": true,
+		"storage": false,
+		"markdown": "## What you can use here\n\nAvailable:\n- **Web research** — open-web context with citations, and the search that finds a LinkedIn slug in the first place.\n- **Company brand data** — a company's logo, industry, location and socials from its domain.\n- **LinkedIn** — a person read back from a LinkedIn URL you already hold — their real name, bio, current title and employer, every earlier role with its dates, their education and their other public profiles, all self-reported and so authoritative on identity.\n\nNot configured here, so do not plan around them:\n- Picture storage\n\nTheir tools will tell you the same thing if you call them. Note what\nyou could not check rather than guessing at it."
+	},
+	{
+		"key": "ctx",
+		"web": true,
+		"storage": true,
+		"markdown": "## What you can use here\n\nAvailable:\n- **Web research** — open-web context with citations, and the search that finds a LinkedIn slug in the first place.\n- **Company brand data** — a company's logo, industry, location and socials from its domain.\n- **LinkedIn** — a person read back from a LinkedIn URL you already hold — their real name, bio, current title and employer, every earlier role with its dates, their education and their other public profiles, all self-reported and so authoritative on identity.\n- **Picture storage** — somewhere to keep a logo or a profile photo. Without it a record has no picture at all, because the URLs these sources hand back expire and are never stored as they are."
+	}
+]

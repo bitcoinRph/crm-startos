@@ -98,8 +98,14 @@ function clean(value: string | null | undefined): string | null {
 	return trimmed ? trimmed : null;
 }
 
-function fillable(key: string, current: CompanySnapshot): boolean {
-	if (key === "iconUrl") return true;
+type IconPolicy = "replace" | "blank-only";
+
+function fillable(
+	key: string,
+	current: CompanySnapshot,
+	iconPolicy: IconPolicy,
+): boolean {
+	if (key === "iconUrl" && iconPolicy === "replace") return true;
 	if (key === "name") return current.nameIsPlaceholder;
 	return current[key as keyof CompanySnapshot] === null;
 }
@@ -107,6 +113,7 @@ function fillable(key: string, current: CompanySnapshot): boolean {
 export function brandToUpdate(
 	brand: Brand,
 	current: CompanySnapshot,
+	iconPolicy: IconPolicy = "replace",
 ): BrandUpdate {
 	const update: BrandUpdate = {};
 
@@ -114,7 +121,7 @@ export function brandToUpdate(
 		key: K,
 		value: string | null,
 	) => {
-		if (value && fillable(key, current)) {
+		if (value && fillable(key, current, iconPolicy)) {
 			update[key] = value;
 		}
 	};
@@ -126,7 +133,12 @@ export function brandToUpdate(
 	fill("logoUrl", pickLogo(brand.logos, "logo", "light"));
 	fill("logoDarkUrl", pickLogo(brand.logos, "logo", "dark"));
 
-	fill("iconUrl", pickIcon(brand.logos)?.url ?? null);
+	fill(
+		"iconUrl",
+		iconPolicy === "blank-only"
+			? pickLogo(brand.logos, "icon", "light")
+			: (pickIcon(brand.logos)?.url ?? null),
+	);
 
 	fill("iconDarkUrl", pickLogo(brand.logos, "icon", "dark"));
 	fill("iconTone", iconTone(brand.logos));
@@ -161,9 +173,12 @@ export function brandToUpdate(
 export function stillFillable(
 	update: BrandUpdate,
 	current: CompanySnapshot,
+	iconPolicy: IconPolicy = "replace",
 ): BrandUpdate {
 	return Object.fromEntries(
-		Object.entries(update).filter(([key]) => fillable(key, current)),
+		Object.entries(update).filter(([key]) =>
+			fillable(key, current, iconPolicy),
+		),
 	);
 }
 

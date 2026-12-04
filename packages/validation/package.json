@@ -17,6 +17,7 @@
 		"./field-backfill": "./src/field-backfill.ts",
 		"./field-templates": "./src/field-templates.ts",
 		"./sales": "./src/sales.ts",
+		"./site-observations": "./src/site-observations.ts",
 		"./saved-view": "./src/saved-view.ts"
 	},
 	"scripts": {

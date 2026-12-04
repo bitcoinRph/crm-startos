@@ -1,6 +1,11 @@
 import { ActivityType, db } from "@crm/db";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
+import {
+	CONTEXT_DEV_SOURCE,
+	contextDevKey,
+	unavailable,
+} from "../lib/capabilities";
 import { extract, type JsonSchema } from "../lib/context-dev";
 import { spend } from "../lib/focus";
 
@@ -75,6 +80,10 @@ export default defineTool({
 		companyId: z.string(),
 	}),
 	async execute({ companyId }) {
+		if (!(await contextDevKey())) {
+			return { written: false as const, ...unavailable(CONTEXT_DEV_SOURCE) };
+		}
+
 		const company = await db.company.findUnique({
 			where: { id: companyId },
 			select: {

@@ -10,18 +10,19 @@ import {
 } from "../agent/lib/capabilities";
 
 const KEYS = ["PERPLEXITY_API_KEY", "BLOB_READ_WRITE_TOKEN"] as const;
+const ENV_KEYS = [...KEYS, "CRM_MEDIA_DIR", "CRM_BRAND_PROVIDER"] as const;
 
 const saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
-	for (const key of KEYS) {
+	for (const key of ENV_KEYS) {
 		saved[key] = process.env[key];
 		delete process.env[key];
 	}
 });
 
 afterEach(() => {
-	for (const key of KEYS) {
+	for (const key of ENV_KEYS) {
 		if (saved[key] === undefined) delete process.env[key];
 		else process.env[key] = saved[key];
 	}

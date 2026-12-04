@@ -319,6 +319,7 @@ model Company {
   enrichedAt       DateTime?
   enrichmentError  String?
   enrichment       CompanyEnrichment?
+  siteReads        CompanySiteRead[]
 
   source RecordSource @default(MANUAL)
 
@@ -351,6 +352,29 @@ model CompanyEnrichment {
   fetchedAt DateTime @default(now())
 
   @@map("companyEnrichment")
+}
+
+model CompanySiteRead {
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  pageKey        String
+  domain         String
+  requestedUrl   String
+  finalUrl       String?
+  lastOutcome    String
+  httpStatus     Int?
+  reason         String?
+  contentHash    String?
+  lastGoodReadAt DateTime?
+  lastAttemptAt  DateTime
+  runId          String?
+  readerId       String
+  readerVersion  String?
+  observations   Json      @default("[]")
+  pageCandidates Json      @default("[]")
+
+  @@id([companyId, pageKey])
+  @@map("companySiteRead")
 }
 
 model Contact {
