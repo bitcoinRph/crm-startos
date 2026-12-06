@@ -20,6 +20,7 @@
 		"deploy/**"
 	],
 	"rules": {
+		"no-console": ["error", { "allow": ["error", "warn"] }],
 		"anti-slop/no-chained-type-assertions": "error",
 		"anti-slop/no-conditional-empty-object-spread": "error",
 		"anti-slop/no-known-value-widening": "error",
@@ -32,6 +33,23 @@
 		"anti-slop/no-widen-then-assert": "error"
 	},
 	"overrides": [
+		{
+			"files": [
+				"**/scripts/**",
+				"**/test/**",
+				"**/tests/**",
+				"**/evals/**",
+				"**/*.spec.ts",
+				"**/*.spec.tsx",
+				"**/*.eval.ts",
+				"packages/db/peek.ts",
+				"packages/db/prisma/seed.ts",
+				"packages/db/src/client.ts"
+			],
+			"rules": {
+				"no-console": "off"
+			}
+		},
 		{
 			"files": [
 				"**/test/**",
