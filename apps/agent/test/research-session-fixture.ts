@@ -10,10 +10,10 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDisposableLoopbackTestDatabase } from "@crm/db/local-database";
 import { z } from "zod";
 import * as live from "../agent/lib/site-live-read";
 import * as staticReader from "../agent/lib/site-static-reader";
-import { isDisposableLoopbackTestDatabase } from "./disposable-loopback-database";
 
 const fixtureFetch = globalThis.fetch;
 

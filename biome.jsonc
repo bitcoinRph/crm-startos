@@ -18,6 +18,7 @@
 			"!.claude",
 			"!.agents",
 			"!tools/oxlint/anti-slop",
+			"!tools/oxlint/repo-rules",
 			"!skills-lock.json",
 			"!deploy"
 		]
