@@ -162,6 +162,35 @@ it("stops configured owner research when the session budget is spent", async () 
 	expect(read).not.toHaveBeenCalled();
 }, 120000);
 
+it("uses the disposable database in the production-mode fixture", async () => {
+	await seed();
+	const read = spyOn(staticReader, "readStaticSite").mockResolvedValue({
+		outcome: "refused",
+		status: "SKIPPED",
+		reason: "page_missing",
+		retryable: false,
+	});
+	spyOn(live, "crawl4aiReaderAccess").mockReturnValue({
+		...live.crawl4aiReaderAccess({ origin: "", token: "" }),
+		ready: async () => ({ ok: true as const }),
+	});
+	const originalUrl = process.env.DATABASE_URL;
+	process.env.DATABASE_URL =
+		"postgresql://surgical@127.0.0.1:65534/not_the_test_database";
+	try {
+		fixture = await researchSessionFixture();
+		const { outputs } = await fixture.run(companyId, owner);
+		expect(outputs).toEqual([
+			{ reserved: true },
+			{ written: false, reason: "page_missing" },
+		]);
+		expect(read).toHaveBeenCalledTimes(1);
+	} finally {
+		if (originalUrl === undefined) delete process.env.DATABASE_URL;
+		else process.env.DATABASE_URL = originalUrl;
+	}
+}, 120000);
+
 it("refuses a larger managed budget before charging or research effects", async () => {
 	await seed();
 	const read = spyOn(staticReader, "readStaticSite").mockResolvedValue({

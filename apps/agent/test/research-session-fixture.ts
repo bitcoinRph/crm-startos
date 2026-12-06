@@ -37,9 +37,10 @@ export async function researchSessionFixture(
 		inferenceMode?: "DISABLED" | "LOCAL" | "LEGACY_GATEWAY";
 	} = {},
 ) {
+	const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 	if (
 		process.env.NODE_ENV !== "test" ||
-		!isDisposableLoopbackTestDatabase(process.env.TEST_DATABASE_URL)
+		!isDisposableLoopbackTestDatabase(testDatabaseUrl)
 	)
 		throw new Error("Disposable loopback database required");
 	const root = resolve(import.meta.dir, "../../..");
@@ -234,6 +235,7 @@ export async function researchSessionFixture(
 			env: {
 				...process.env,
 				NODE_ENV: "production",
+				DATABASE_URL: testDatabaseUrl,
 				AGENT_BRIDGE_SECRET: "synthetic-research-bridge",
 				CRM_SECRETS_KEY: "cd".repeat(32),
 				CRM_INFERENCE_MODE: options.inferenceMode ?? "DISABLED",

@@ -38,6 +38,7 @@ export function isDisposableLoopbackTestDatabase(
 	return (
 		host !== null &&
 		LOOPBACK_DATABASE_HOSTS.has(host) &&
-		name?.endsWith("_test")
+		name !== null &&
+		name.endsWith("_test")
 	);
 }

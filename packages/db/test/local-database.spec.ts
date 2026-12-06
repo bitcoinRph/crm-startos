@@ -55,8 +55,13 @@ test("refuses a loopback database that is not a _test database", () => {
 	).toBe(true);
 });
 
-test("refuses a missing or unparsable URL", () => {
+test("refuses a missing database name or unparsable URL", () => {
 	expect(isDisposableLoopbackTestDatabase(undefined)).toBe(false);
+	expect(
+		isDisposableLoopbackTestDatabase(
+			"postgresql://postgres:***@localhost:5432/",
+		),
+	).toBe(false);
 	expect(isDisposableLoopbackTestDatabase("not-a-url")).toBe(false);
 	expect(isLocalDatabaseUrl("not-a-url")).toBe(false);
 	expect(databaseUrlHost("not-a-url")).toBeNull();
