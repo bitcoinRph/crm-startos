@@ -219,8 +219,7 @@ export async function researchSessionFixture(
 		fs.openSync(join(directory, "server.log"), "w"),
 	);
 	const child = spawn(
-		process.env.S2C_TEST_NODE ??
-			"/opt/data/cache/scratch/node24-verify/node24/bin/node",
+		process.env.S2C_TEST_NODE ?? "node",
 		[
 			join(root, "apps/agent/node_modules/eve/bin/eve.js"),
 			"dev",
