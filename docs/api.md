@@ -36,6 +36,14 @@ bridge and relays the parsed answer: `POST /internal/crm/verify-key` for Context
 `POST /internal/crm/codex/*` for Codex sign-in (`docs/codex.md`). The API holds no
 vendor client and no vendor credential for either.
 
+The existing `companies.research` action also uses a narrow synchronous agent bridge.
+It requires a human session and the workspace owner role.
+API keys, including keys presented with a session cookie, cannot call it.
+`POST /internal/crm/company-research` accepts only company and caller identifiers.
+The agent validates the owner and uses that owner's active ChatGPT Codex connection.
+Automatic company events still queue brand tasks. They no longer queue company-profile briefs.
+Public-site reads remain blocked. See `docs/agent.md` for the held research path.
+
 ## One organization, and it is not a tenancy boundary
 
 Single tenant. No org header, no org interceptor, no org-scoped cache keys, **no

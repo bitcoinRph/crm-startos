@@ -7,37 +7,58 @@ The source approval list remains frozen and empty.
 The public SITE selector remains unavailable.
 No environment value changes either condition.
 
-`inspectSiteTarget` rejects invalid origins and listed platforms before any DNS request.
-It keeps an exhausted daily budget PENDING.
-It refuses every remaining target because public-suffix validation is unavailable.
-`siteTargetGuardSelfCheck` reports `failed` with `public_suffix_validation_unavailable`.
-This result is available for a later interlock integration.
-The shipped interlock retains its existing unavailable-guard hold.
+`inspectSiteTarget` checks syntax, its offline self-check, registrability, platform exclusions, and the daily count.
+It keeps an exhausted or invalid daily count PENDING.
+A passing result returns `outcome: "admitted"`, a normalized target URL, and its registrable domain.
+This result proves local domain admission only.
+It proves neither company ownership nor permission to connect.
+No DNS request, robots request, certificate preflight, or page read occurs.
+
+`siteTargetGuardSelfCheck` validates every configured platform host and executes fixed domain probes from `site-target-config.ts`.
+The probes cover ICANN and private suffixes, wildcard rules, exceptions, IDNA, unknown suffixes, and invalid origins.
+A failing probe, invalid platform entry, or empty platform list reports a failed self-check.
+Target admission stays PENDING on that failure.
+The normal live-read interlock consumes this current status before each reader attempt.
+A passing self-check does not authorize any URL.
+Normal live-read readiness also reports `target_admission_not_wired` unconditionally.
+A matching source entry and owner approval cannot remove this blocker.
+`siteReaderAccess.read` rechecks readiness and refuses before reader health or page calls.
+The test-only fake and offline Crawl4AI paths remain separate.
+The offline Crawl4AI seam requires the active Bun test runner before every health or page operation.
+It accepts literal loopback bridge origins and synthetic HTTPS `.test` targets only.
+Neither test path authorizes a normal live reader.
+Full per-URL admission, DNS, robots, and atomic budget reservation remain unwired.
+A future integration must enforce those checks at each outbound read before removing this blocker.
 
 `normalizeSiteTarget` validates syntax only.
 Its URL result does not establish company ownership, registrability, source approval, or permission to connect.
 Unicode hosts become ASCII IDNA hosts through the URL parser.
 One terminal DNS dot is removed.
-IP literals, credentials, non-HTTPS schemes, custom ports, paths, queries, fragments, and ambiguous input are refused.
+IP literals, credentials, non-HTTPS schemes, custom ports, paths, and ambiguous input are refused.
+Nonempty queries and fragments are refused.
+Empty query or fragment delimiters are removed from the returned canonical HTTPS origin-root URL.
 The platform list uses exact host matches and subdomain matches.
 A TLD or language never defines a platform exclusion.
 
-## Public-suffix blocker
+## Public-suffix admission
 
-The agent declares no public-suffix library.
-The lock contains transitive `tldts@6.1.86` for another package.
-This slice does not import that transitive package, promote it, copy its data, or guess suffixes.
-No dependency or lockfile changes occur.
+The agent declares the owner-approved dependency `tldts@6.1.86` directly.
+Its bundled suffix data runs locally with `allowPrivateDomains: true`.
+No suffix update or lookup uses the network.
+Admission requires a registrable domain under an ICANN or private suffix in that pinned dataset.
+An unknown suffix fails closed.
+This is dataset membership, not a DNS registration or ownership check.
 
-Full platform-list suffix validation and registrable-domain acceptance remain blocked.
-They need approval for a declared dependency or a reviewed, maintained public-suffix dataset.
-An approval must include private suffixes and wildcard/exception handling.
-Until then, `co.uk`, `github.io`, and ordinary company domains all fail target admission.
+`co.uk`, `github.io`, and wildcard suffix `a.ck` are refused.
+`tenant.github.io`, `b.a.ck`, and exception `www.ck` have registrable domains and pass that stage.
+A platform exclusion still refuses a matching host or subdomain.
+The loader rejects public suffixes, private suffixes, wildcard suffixes, and noncanonical platform entries.
+It accepts canonical platform subdomains such as `weixin.qq.com`.
+A `.cn` company host passes the same rules as any other company host.
+No TLD or language becomes a platform exclusion.
 
-The cheap configuration check rejects single labels, IP literals, and noncanonical host entries.
-An invalid entry adds `blocked_hosts_invalid` to the self-check and refuses connection primitives.
-This check is not public-suffix validation.
-It does not establish that a multi-label entry such as `co.uk` is a platform domain.
+The self-check does not certify the complete target-read pipeline.
+Pinned data becomes stale without reviewed dependency updates.
 
 ## Tested connection primitives
 
@@ -78,7 +99,11 @@ Its `allowed` result refers only to robots rules.
 It never represents live-read authorization or public-suffix acceptance.
 Future orchestration must check source approval and full target admission before calling it.
 
-The primitive uses mocked `safeFetchTransport` in tests.
+The primitive uses the isolated Node24 one-shot worker through `fetchStaticRobots`,
+not shared `safeFetch` or global fetch. Portable tests mock `siteStaticTransport`.
+The same transport retains the original Host/SNI, public-IP pin and TLS checks.
+Its robots-only packet adds `resource: "robots"`; no caller headers, CA, proxy,
+executable, or larger cap can be supplied in that packet.
 It checks every redirect destination before destination DNS or transport.
 It rechecks all DNS answers and pins each same-origin hop.
 It validates certificates through the transport and never retries plain HTTP.
@@ -91,7 +116,12 @@ Limits live in `site-target-config.ts`:
 
 - One five-second deadline covers DNS, fetches, redirects, and body consumption.
 - Three robots redirects are allowed.
-- The decoded response body is limited to 512 KiB of received bytes.
+- The native uncompressed response body is limited to 512 KiB before decoding or retaining an over-limit chunk.
+- Only absent Content-Encoding or one `identity` token is accepted, before status handling; no decompressor exists.
+- Successful bodies require `text/plain` with no charset or one UTF-8 charset. Missing, duplicate, HTML, and other media fail closed.
+- Bodyless 204/205, redirects, 4xx and 5xx destroy bodies without a reader. Their unused media is not interpreted.
+- Other successful 2xx bodies are checked and parsed, never silently replaced with an empty robots file.
+- Parent IPC length and decoded-body caps use the robots limit independently of the document reader's two-MiB limit.
 - The parser permits at most 16,384 lines and 1,000,000 matcher steps.
 - Oversized bodies are cancelled, not truncated into an apparent allow result.
 - Invalid UTF-8 produces a refusal.
@@ -118,18 +148,32 @@ Malformed rules, unsupported text, and parser limits cause refusal instead of pe
 Oversized robots documents cause refusal instead of partial parsing.
 These restrictions deliberately reduce reads.
 
-Robots 4xx responses allow the robots stage, including 401, 403, 404, 410, and 429.
+Robots 4xx responses allow the robots stage only after transport and Content-Encoding validation.
+This includes 401, 403, 404, 410, and 429 with absent encoding or one case-insensitive `identity` token.
 This follows the accepted robots contract; page-response handling has a different contract.
-Robots 5xx responses and deadline failures produce retryable FAILED decisions.
+Robots 5xx responses produce retryable FAILED decisions only after those same checks, with no immediate retry.
+Unsupported encodings on 4xx/5xx fail closed as non-retryable `robots_unsupported` before status handling or body-reader installation.
+Unused Content-Type values on accepted 4xx/5xx do not affect status classification.
 A robots disallow produces a non-retryable SKIPPED decision.
-Unknown transport failures produce retryable FAILED decisions.
+Apart from accepted 5xx statuses, only DNS errors/empty results and recognized pre-TLS connection failures remain retryable.
+Up to three distinct vetted pins may be attempted per hop; all answers are checked first.
+After secure-connect, GET may have been sent: resets, partial responses and worker
+deadlines are uncertain and cannot authorize another pin or a future blind retry.
+Parent deadlines, unknown failures, and invalid IPC also produce non-retryable
+`robots_unreachable` SKIPPED decisions. A deadline during DNS is conservatively non-retryable.
+Native media/encoding refusals map to `robots_unsupported`; body overflow maps to
+`robots_limit`. Rule evaluation remains unchanged; encoded 4xx/5xx no longer reach the inherited status decisions.
+
+Synthetic Node24 TLS/resource evidence and limitations are described in
+`site-static-reader.md` and `/opt/data/artifacts/crm-crawl4ai/s3-robots-transport/REPORT.md`.
+This transport repair does not supply atomic budget or final-URL authorization.
 
 ## Remaining work
 
 These functions return decisions only.
 They do not persist company statuses or owner-visible messages.
-No page-read adapter, final-page processing, atomic daily-budget reservation, or production orchestration is added.
-Those steps remain blocked on public-suffix validation and the separate reader contract.
+The separate offline page-read adapter uses local mocks only. See `site-crawl4ai-reader.md`.
+Live final-page processing, atomic daily-budget reservation, and production orchestration remain unwired.
 A browser reader also requires independent reader-kind binding and demonstrated reader-side platform blocking.
 Risk acceptance cannot waive the platform exclusion.
 A passing CRM guard cannot authorize a browser read.

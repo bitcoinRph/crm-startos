@@ -121,7 +121,7 @@ describe("default build live-read interlock through runBrand", () => {
 		).toMatchObject({ outcome: "skipped" });
 	});
 
-	it("logs the missing source entry and target guard without the approval value", async () => {
+	it("logs the missing source entry without a false guard blocker or approval value", async () => {
 		const approval = "private-owner-record-do-not-log";
 		process.env.CRM_SITE_LIVE_APPROVAL = approval;
 		const lines: string[] = [];
@@ -135,7 +135,8 @@ describe("default build live-read interlock through runBrand", () => {
 		}
 		const output = lines.join("\n");
 		expect(output).toContain("approved_reader_entry_missing");
-		expect(output).toContain("target_guard_unavailable");
+		expect(output).not.toContain("target_guard_unavailable");
+		expect(output).not.toContain("target_guard_self_check_failed");
 		expect(output).not.toContain(approval);
 	});
 });

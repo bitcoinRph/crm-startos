@@ -1,10 +1,8 @@
-import { safeFetch } from "@crm/db/safe-fetch";
+import { retryableTransportError } from "@crm/db/safe-fetch";
 import { z } from "zod";
+import { fetchStaticRobots } from "./site-static-transport";
 import { SITE_TARGET } from "./site-target-config";
-import {
-	isPublicSiteAddress,
-	siteConnectionAllowed,
-} from "./site-target-guard";
+import { siteConnectionAllowed } from "./site-target-guard";
 
 type RobotsRule = { allow: boolean; pattern: string };
 type RobotsGroup = { agents: string[]; rules: RobotsRule[] };
@@ -71,13 +69,17 @@ async function robotsText(response: Response, signal: AbortSignal) {
 export async function inspectSiteRobots(
 	company: URL,
 	timeoutMs: number = SITE_TARGET.robotsTimeoutMs,
+	callerSignal?: AbortSignal,
 ) {
+	if (callerSignal?.aborted) return refuse("cancelled");
 	if (!siteConnectionAllowed(company, company))
 		return refuse("hostname_invalid");
 	if (!Number.isFinite(timeoutMs) || timeoutMs <= 0)
 		return refuse("robots_unreachable", true);
 	const controller = new AbortController();
 	const signal = controller.signal;
+	const cancel = () => controller.abort();
+	callerSignal?.addEventListener("abort", cancel, { once: true });
 	const timer = setTimeout(
 		() => controller.abort(),
 		Math.min(timeoutMs, SITE_TARGET.robotsTimeoutMs),
@@ -87,15 +89,11 @@ export async function inspectSiteRobots(
 		for (let hop = 0; hop <= SITE_TARGET.robotsRedirects; hop++) {
 			if (!siteConnectionAllowed(target, company))
 				return refuse("redirect_refused");
-			const pending = safeFetch(target.href, {
-				redirect: "manual",
-				throwOnError: true,
+			const pending = fetchStaticRobots(
+				target,
 				signal,
-				timeoutMs: Math.min(timeoutMs, SITE_TARGET.robotsTimeoutMs),
-				targetPolicy: (url) => siteConnectionAllowed(url, company),
-				addressPolicy: isPublicSiteAddress,
-				headers: { "user-agent": SITE_TARGET.userAgent },
-			});
+				Math.min(timeoutMs, SITE_TARGET.robotsTimeoutMs),
+			);
 			void pending.then(
 				(late) => {
 					if (signal.aborted)
@@ -106,6 +104,11 @@ export async function inspectSiteRobots(
 			const result = await beforeAbort(pending, signal);
 			if (!result) return refuse("address_not_public");
 			const response = result.response;
+			const encoding = response.headers.get("content-encoding");
+			if (encoding !== null && encoding.trim().toLowerCase() !== "identity") {
+				void response.body?.cancel().catch(() => {});
+				return refuse("robots_unsupported");
+			}
 			if (response.status >= 400 && response.status < 500) {
 				void response.body?.cancel().catch(() => {});
 				return { outcome: "allowed" } as const;
@@ -133,6 +136,16 @@ export async function inspectSiteRobots(
 				}
 				continue;
 			}
+			if (
+				response.status !== 204 &&
+				response.status !== 205 &&
+				!/^text\/plain\s*(?:;\s*charset\s*=\s*(?:utf-?8|"utf-?8")\s*)?$/iu.test(
+					response.headers.get("content-type") ?? "",
+				)
+			) {
+				void response.body?.cancel().catch(() => {});
+				return refuse("robots_unsupported");
+			}
 			const body = await robotsText(response, signal);
 			if (body.reason) return refuse(body.reason);
 			const decision = evaluateSiteRobots(
@@ -149,12 +162,37 @@ export async function inspectSiteRobots(
 		}
 	} catch (error) {
 		const parsed = transportError.safeParse(error);
+		if (parsed.success) {
+			if (parsed.data.code === "SITE_GET_REFUSED")
+				return {
+					outcome: "refused",
+					status: "PENDING",
+					reason: "site_get_refused",
+					retryable: false,
+				} as const;
+			if (parsed.data.code === "BODY_TOO_LARGE") return refuse("robots_limit");
+			if (
+				[
+					"CONTENT_ENCODING_REFUSED",
+					"MEDIA_REFUSED",
+					"ENCODING_INVALID",
+				].includes(parsed.data.code)
+			)
+				return refuse("robots_unsupported");
+		}
 		return parsed.success &&
 			SITE_TARGET.certificateErrors.some((code) => code === parsed.data.code)
 			? refuse("certificate_invalid")
-			: refuse("robots_unreachable", true);
+			: refuse(
+					"robots_unreachable",
+					!signal.aborted &&
+						error instanceof Error &&
+						((parsed.success && parsed.data.code === "RESOLUTION_FAILED") ||
+							retryableTransportError(error)),
+				);
 	} finally {
 		clearTimeout(timer);
+		callerSignal?.removeEventListener("abort", cancel);
 		controller.abort();
 	}
 	return refuse("robots_redirect_limit");

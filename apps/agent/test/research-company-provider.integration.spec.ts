@@ -7,7 +7,7 @@ import {
 	mock,
 	spyOn,
 } from "bun:test";
-import { ActivityType, db, EnrichmentStatus } from "@crm/db";
+import { db, EnrichmentStatus } from "@crm/db";
 import { readContextDevKey, writeContextDevKey } from "@crm/db/settings";
 import { runBrand } from "../agent/lib/brand";
 import { CONTEXT_DEV, enabled } from "../agent/lib/capabilities";
@@ -67,7 +67,7 @@ describe("company research independent of the brand provider", () => {
 		{ provider: "SITE", reason: "no reader is implemented" },
 		{ provider: "INVALID", reason: "CRM_BRAND_PROVIDER is invalid" },
 	])(
-		"writes its own Context.dev brief with $provider selected",
+		"refuses unbound company research with $provider selected",
 		async ({ provider, reason }) => {
 			process.env.CRM_BRAND_PROVIDER = provider;
 			await writeContextDevKey(db, `synthetic-company-research-${provider}`);
@@ -96,47 +96,20 @@ describe("company research independent of the brand provider", () => {
 			});
 			expect(brandSpend).not.toHaveBeenCalled();
 			expect(network).not.toHaveBeenCalled();
-			network.mockImplementation(async () => {
-				expect(state.spent).toBe(2);
-				return Response.json({
-					data: { positioning: "Sells test equipment." },
-				});
-			});
-
-			expect(await researchCompany.execute({ companyId: company.id })).toEqual({
-				written: true,
-				activityId: expect.any(String),
-			});
-			expect(state).toMatchObject({ spent: 2, exhausted: false });
-			expect(network).toHaveBeenCalledTimes(1);
-			expect(String(network.mock.calls[0]?.[0])).toBe(
-				"https://api.context.dev/v1/web/extract",
-			);
-			expect(network.mock.calls[0]?.[1]?.method).toBe("POST");
 			expect(
-				JSON.parse(String(network.mock.calls[0]?.[1]?.body)),
-			).toMatchObject({
-				url: "https://company.example.test",
-				schema: { type: "object", required: ["positioning"] },
-				instructions: expect.stringContaining("preparing for a first call"),
-				maxPages: 8,
+				await researchCompany.execute(
+					{ companyId: company.id },
+					undefined as never,
+				),
+			).toEqual({
+				written: false,
+				reason: "Research requires the signed-in owner's request.",
 			});
+			expect(state).toMatchObject({ spent: 0, exhausted: false });
+			expect(network).not.toHaveBeenCalled();
 			expect(
-				await db.activity.findMany({ where: { companyId: company.id } }),
-			).toEqual([
-				expect.objectContaining({
-					type: ActivityType.ENRICHMENT,
-					subject: "Research brief — Test Company",
-					body: "Sells test equipment.",
-					createdById: userId,
-					meta: {
-						source: "context.dev",
-						endpoint: "web/extract",
-						creditCost: 10,
-						agent: "people-research",
-					},
-				}),
-			]);
+				await db.activity.count({ where: { companyId: company.id } }),
+			).toBe(0);
 			expect(await enabled(CONTEXT_DEV)).toBe(false);
 			expect(
 				await runBrand({ companyId: company.id, spend: brandSpend }),
@@ -145,13 +118,13 @@ describe("company research independent of the brand provider", () => {
 				reason: expect.stringContaining(reason),
 			});
 			expect(brandSpend).not.toHaveBeenCalled();
-			expect(network).toHaveBeenCalledTimes(1);
+			expect(network).not.toHaveBeenCalled();
 			expect(
 				await db.company.findUnique({ where: { id: company.id } }),
 			).toMatchObject({
 				enrichmentStatus: EnrichmentStatus.PENDING,
 				description: null,
-				lastActivityAt: expect.any(Date),
+				lastActivityAt: null,
 			});
 			expect(
 				await db.companyEnrichment.count({ where: { companyId: company.id } }),

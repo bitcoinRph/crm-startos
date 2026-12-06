@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	mock,
+	spyOn,
+} from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { z } from "zod";
@@ -9,6 +17,7 @@ import {
 	siteLiveReadMissingConditions,
 	siteReaderAccess,
 } from "../agent/lib/site-live-read";
+import { SITE_TARGET } from "../agent/lib/site-target-config";
 
 const futureConditions = {
 	provider: "SITE",
@@ -181,6 +190,40 @@ afterEach(() => {
 });
 
 describe("site live-read defaults", () => {
+	it("keeps per-URL admission unwired despite a matching source approval: https://acme.com/", async () => {
+		process.env.NODE_ENV = "production";
+		process.env.CRM_SITE_LIVE_APPROVAL = "signed-record-fixture";
+		const read = mock(async () => ({
+			outcome: "refused" as const,
+			reason: "fixture",
+		}));
+		const health = mock(async () => ({ version: "0.9.4" }));
+		const originalFind = Array.prototype.find;
+		const approval = spyOn(Array.prototype, "find").mockImplementation(
+			new Proxy(originalFind, {
+				apply(target, receiver, args) {
+					if (receiver === SITE_LIVE_READ.approvedReaders)
+						return { kind: "static", recordId: "signed-record-fixture" };
+					return Reflect.apply(target, receiver, args);
+				},
+			}),
+		);
+		try {
+			const access = siteReaderAccess({ id: "static", read, health });
+			await access.read(new URL("https://acme.com/"));
+			expect(read).not.toHaveBeenCalled();
+			expect(await access.ready()).toEqual({
+				ok: false,
+				reason: "Live site reads are not approved.",
+				missing: ["reader_kind_unsupported", "target_admission_not_wired"],
+			});
+			expect(health).not.toHaveBeenCalled();
+		} finally {
+			approval.mockRestore();
+		}
+		expect(SITE_LIVE_READ.approvedReaders).toEqual([]);
+		expect(Object.isFrozen(SITE_LIVE_READ.approvedReaders)).toBe(true);
+	});
 	it("passes approval through Turbo without using it as a cache key", () => {
 		const turbo = z
 			.object({
@@ -273,8 +316,47 @@ describe("site live-read defaults", () => {
 		});
 		expect(read).not.toHaveBeenCalled();
 	});
+	it("rechecks the real offline guard without calling health or a live reader", async () => {
+		delete process.env.CRM_SITE_LIVE_APPROVAL;
+		const health = mock(async () => ({ version: "0.9.4" }));
+		const read = mock(async () => ({
+			outcome: "refused" as const,
+			reason: "fixture",
+		}));
+		const access = siteReaderAccess({ id: "crawl4ai", health, read });
+		const options = SITE_TARGET.publicSuffix;
+		try {
+			Object.defineProperty(SITE_TARGET, "publicSuffix", {
+				value: { allowPrivateDomains: false },
+			});
+			expect(await access.ready()).toMatchObject({
+				ok: false,
+				missing: expect.arrayContaining(["target_guard_self_check_failed"]),
+			});
+			expect(await access.read(new URL("https://acme.com/"))).toEqual({
+				outcome: "refused",
+				reason: "Live site reads are not approved.",
+			});
+		} finally {
+			Object.defineProperty(SITE_TARGET, "publicSuffix", { value: options });
+		}
+		expect(await access.ready()).toEqual({
+			ok: false,
+			reason: "Live site reads are not approved.",
+			missing: [
+				"reader_kind_unsupported",
+				"approved_reader_entry_missing",
+				"owner_approval_missing",
+				"target_admission_not_wired",
+			],
+		});
+		expect(health).not.toHaveBeenCalled();
+		expect(read).not.toHaveBeenCalled();
+		expect(SITE_LIVE_READ.approvedReaders).toEqual([]);
+	});
+
 	it.each([undefined, "owner-record-do-not-log"])(
-		"reports the empty source list and unavailable target guard with approval %s",
+		"reports the empty source list with a passing offline guard and approval %s",
 		async (approval) => {
 			const previous = process.env.CRM_SITE_LIVE_APPROVAL;
 			if (approval === undefined) delete process.env.CRM_SITE_LIVE_APPROVAL;
@@ -291,9 +373,10 @@ describe("site live-read defaults", () => {
 					ok: false as const,
 					reason: "Live site reads are not approved.",
 					missing: [
+						"reader_kind_unsupported",
 						"approved_reader_entry_missing",
 						...(approval === undefined ? ["owner_approval_missing"] : []),
-						"target_guard_unavailable",
+						"target_admission_not_wired",
 					],
 				};
 				expect(await source.ready()).toEqual(expected);

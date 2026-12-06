@@ -1,5 +1,5 @@
+import vocabulary from "../../data/site-vocabulary.json";
 import type { ApprovedSiteReader } from "./site-live-read";
-import vocabulary from "./site-vocabulary.json";
 
 export const SITE_LIVE_READ = Object.freeze({
 	approvedReaders: Object.freeze<ApprovedSiteReader[]>([]),

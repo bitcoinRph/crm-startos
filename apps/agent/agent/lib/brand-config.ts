@@ -1,6 +1,6 @@
 export const SITE_READER_UNAVAILABLE =
 	"SITE is unavailable because no reader is implemented. No Context.dev fallback is used. " +
-	"Live site reads are not approved. Missing: reader_missing, approved_reader_entry_missing, target_guard_unavailable.";
+	"Live site reads are not approved. Missing: reader_missing, approved_reader_entry_missing.";
 
 export type BrandProvider =
 	| { provider: "CONTEXT_DEV"; reason: null }

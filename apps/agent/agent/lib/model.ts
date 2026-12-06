@@ -8,6 +8,10 @@ import {
 	codexSelection,
 	humanCaller,
 } from "./codex/selection";
+import {
+	companyResearchDispatcher,
+	isCompanyResearchSession,
+} from "./company-research-dispatcher";
 import { createLocalInference, unavailableModel } from "./inference/local";
 import {
 	bindInferenceMode,
@@ -128,12 +132,17 @@ export function inferenceModel(role: ModelRole = "root") {
 		fallback: unavailableModel(),
 		events: {
 			"session.started": async (_event, ctx) => {
+				if (isCompanyResearchSession(ctx)) return null;
 				const mode = initializeInferenceSession();
 				if (role === "root" && (await bindCodex(ctx))) return null;
 				if (mode !== "LEGACY_GATEWAY") return null;
 				return legacySelection(ctx);
 			},
 			"step.started": async (_event, ctx) => {
+				if (isCompanyResearchSession(ctx))
+					return role === "root"
+						? companyResearchDispatcher(ctx)
+						: deniedSelection();
 				const codex = role === "root" ? inferenceState.get().codex : null;
 				if (codex)
 					return codexSelection(

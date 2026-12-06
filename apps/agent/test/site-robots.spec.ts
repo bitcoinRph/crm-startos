@@ -1,27 +1,36 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
-import { type PinnedFetchInit, safeFetchTransport } from "@crm/db/safe-fetch";
 import * as robots from "../agent/lib/site-robots";
+import { fakeStaticBudget } from "./site-static-budget-fixture";
+
+const budget = fakeStaticBudget();
+
+import {
+	type StaticFetchInit,
+	siteStaticTransport,
+} from "../agent/lib/site-static-transport";
 import { SITE_TARGET } from "../agent/lib/site-target-config";
 
-const original = { ...safeFetchTransport };
-const calls: { url: URL; init: PinnedFetchInit }[] = [];
+const original = { ...siteStaticTransport };
+const calls: { url: URL; init: StaticFetchInit }[] = [];
 const lookups: string[] = [];
 
 beforeEach(() => {
 	calls.length = 0;
 	lookups.length = 0;
-	safeFetchTransport.lookup = async (host) => {
+	siteStaticTransport.lookup = async (host) => {
 		lookups.push(host);
 		return [{ address: "93.184.216.34", family: 4 }];
 	};
-	safeFetchTransport.fetch = async (url, init) => {
+	siteStaticTransport.fetch = async (url, init) => {
 		calls.push({ url, init });
-		return new Response("User-agent: *\nDisallow: /");
+		return new Response("User-agent: *\nDisallow: /", {
+			headers: { "content-type": "text/plain" },
+		});
 	};
 });
 
 afterEach(() => {
-	Object.assign(safeFetchTransport, original);
+	Object.assign(siteStaticTransport, original);
 });
 
 it.each([
@@ -99,6 +108,31 @@ it("refuses excessive pattern work rather than guessing permission", () => {
 	);
 });
 
+it.each(["weibo.com", "api.weibo.com"])(
+	"blocks robots host %s before DNS or reservation",
+	async (host) => {
+		expect(
+			await robots.inspectSiteRobots(new URL(`https://${host}/`)),
+		).toMatchObject({ outcome: "refused", retryable: false });
+		expect(lookups).toHaveLength(0);
+		expect(calls).toHaveLength(0);
+		expect(budget.reservations).toBe(0);
+	},
+);
+
+it("refuses all-private robots DNS without reserving a GET", async () => {
+	siteStaticTransport.lookup = async (host) => {
+		lookups.push(host);
+		return [{ address: "10.0.0.1", family: 4 }];
+	};
+	expect(
+		await robots.inspectSiteRobots(new URL("https://acme.com/")),
+	).toMatchObject({ reason: "address_not_public", retryable: false });
+	expect(lookups).toEqual(["acme.com"]);
+	expect(calls).toHaveLength(0);
+	expect(budget.reservations).toBe(0);
+});
+
 it("reads robots through a checked pinned connection with an honest agent", async () => {
 	expect(
 		await robots.inspectSiteRobots?.(new URL("https://acme.com/")),
@@ -121,7 +155,7 @@ it("reads robots through a checked pinned connection with an honest agent", asyn
 it.each([400, 401, 403, 404, 410, 429])(
 	"allows unavailable robots on HTTP %s",
 	async (status) => {
-		safeFetchTransport.fetch = async () =>
+		siteStaticTransport.fetch = async () =>
 			new Response("User-agent: *\nDisallow: /", { status });
 		expect(
 			await robots.inspectSiteRobots(new URL("https://acme.com/")),
@@ -132,7 +166,7 @@ it.each([400, 401, 403, 404, 410, 429])(
 it.each([500, 502, 503, 504])(
 	"reports robots HTTP %s as retryable failure",
 	async (status) => {
-		safeFetchTransport.fetch = async () => new Response("", { status });
+		siteStaticTransport.fetch = async () => new Response("", { status });
 		expect(
 			await robots.inspectSiteRobots(new URL("https://acme.com/")),
 		).toEqual({
@@ -147,7 +181,7 @@ it.each([500, 502, 503, 504])(
 it.each(["rejected", "empty"])(
 	"reports %s DNS resolution as retryable without transport",
 	async (answer) => {
-		safeFetchTransport.lookup = async (host) => {
+		siteStaticTransport.lookup = async (host) => {
 			lookups.push(host);
 			if (answer === "rejected") throw new Error("temporary DNS failure");
 			return [];
@@ -166,20 +200,22 @@ it.each(["rejected", "empty"])(
 );
 
 it("retries a vetted address after a robots transport error", async () => {
-	safeFetchTransport.lookup = async (host) => {
+	siteStaticTransport.lookup = async (host) => {
 		lookups.push(host);
 		return [
 			{ address: "93.184.216.34", family: 4 },
 			{ address: "8.8.8.8", family: 4 },
 		];
 	};
-	safeFetchTransport.fetch = async (url, init) => {
+	siteStaticTransport.fetch = async (url, init) => {
 		calls.push({ url, init });
 		if (calls.length === 1)
 			throw Object.assign(new Error("connection reset"), {
 				code: "ECONNRESET",
 			});
-		return new Response("User-agent: *\nDisallow: /private");
+		return new Response("User-agent: *\nDisallow: /private", {
+			headers: { "content-type": "text/plain" },
+		});
 	};
 	expect(await robots.inspectSiteRobots(new URL("https://acme.com/"))).toEqual({
 		outcome: "allowed",
@@ -192,11 +228,11 @@ it("retries a vetted address after a robots transport error", async () => {
 });
 
 it("keeps certificate failure distinct and never retries HTTP", async () => {
-	safeFetchTransport.lookup = async () => [
+	siteStaticTransport.lookup = async () => [
 		{ address: "93.184.216.34", family: 4 },
 		{ address: "8.8.8.8", family: 4 },
 	];
-	safeFetchTransport.fetch = async (url, init) => {
+	siteStaticTransport.fetch = async (url, init) => {
 		calls.push({ url, init });
 		throw Object.assign(new Error("test certificate"), {
 			code: "CERT_HAS_EXPIRED",
@@ -225,7 +261,7 @@ it.each([
 ])(
 	"refuses a redirect before destination DNS or transport: %s",
 	async (location) => {
-		safeFetchTransport.fetch = async (url, init) => {
+		siteStaticTransport.fetch = async (url, init) => {
 			calls.push({ url, init });
 			return new Response(null, {
 				status: 302,
@@ -240,11 +276,12 @@ it.each([
 		});
 		expect(calls).toHaveLength(1);
 		expect(lookups).toEqual(["acme.com"]);
+		expect(budget.reservations).toBe(1);
 	},
 );
 
 it("classifies malformed robots redirect locations as final invalid", async () => {
-	safeFetchTransport.fetch = async (url, init) => {
+	siteStaticTransport.fetch = async (url, init) => {
 		calls.push({ url, init });
 		return new Response(null, {
 			status: 302,
@@ -262,11 +299,13 @@ it("classifies malformed robots redirect locations as final invalid", async () =
 });
 
 it("evaluates same-origin robots redirects against the original company path", async () => {
-	safeFetchTransport.fetch = async (url, init) => {
+	siteStaticTransport.fetch = async (url, init) => {
 		calls.push({ url, init });
 		return calls.length === 1
 			? new Response(null, { status: 302, headers: { location: "/policy" } })
-			: new Response("User-agent: *\nDisallow: /private");
+			: new Response("User-agent: *\nDisallow: /private", {
+					headers: { "content-type": "text/plain" },
+				});
 	};
 	expect(
 		await robots.inspectSiteRobots(new URL("https://acme.com/private")),
@@ -281,7 +320,7 @@ it("evaluates same-origin robots redirects against the original company path", a
 });
 
 it("refuses robots redirect overflow at the configured cap", async () => {
-	safeFetchTransport.fetch = async (url, init) => {
+	siteStaticTransport.fetch = async (url, init) => {
 		calls.push({ url, init });
 		return new Response(null, { status: 302, headers: { location: "/loop" } });
 	};
@@ -301,9 +340,9 @@ it.each(["fetch", "dns", "body"])(
 	async (stage) => {
 		let signal: AbortSignal | null | undefined;
 		if (stage === "dns")
-			safeFetchTransport.lookup = async () => new Promise(() => {});
+			siteStaticTransport.lookup = async () => new Promise(() => {});
 		else
-			safeFetchTransport.fetch = async (_url, init) => {
+			siteStaticTransport.fetch = async (_url, init) => {
 				signal = init.signal;
 				return stage === "fetch"
 					? new Promise<Response>(() => {})
@@ -313,6 +352,7 @@ it.each(["fetch", "dns", "body"])(
 									return new Promise(() => {});
 								},
 							}),
+							{ headers: { "content-type": "text/plain" } },
 						);
 			};
 		const result = await Promise.race([
@@ -323,9 +363,9 @@ it.each(["fetch", "dns", "body"])(
 		]);
 		expect(result).toEqual({
 			outcome: "refused",
-			status: "FAILED",
+			status: "SKIPPED",
 			reason: "robots_unreachable",
-			retryable: true,
+			retryable: false,
 		});
 		if (stage !== "dns") expect(signal?.aborted).toBe(true);
 	},
@@ -333,7 +373,7 @@ it.each(["fetch", "dns", "body"])(
 
 it("rejects an oversized streamed robots body and cancels it", async () => {
 	let cancelled = false;
-	safeFetchTransport.fetch = async () =>
+	siteStaticTransport.fetch = async () =>
 		new Response(
 			new ReadableStream({
 				start(controller) {
@@ -343,6 +383,7 @@ it("rejects an oversized streamed robots body and cancels it", async () => {
 					cancelled = true;
 				},
 			}),
+			{ headers: { "content-type": "text/plain" } },
 		);
 	expect(
 		await Promise.race([
@@ -361,8 +402,10 @@ it("rejects an oversized streamed robots body and cancels it", async () => {
 });
 
 it("rejects invalid UTF-8 even inside a robots comment", async () => {
-	safeFetchTransport.fetch = async () =>
-		new Response(new Uint8Array([35, 32, 255]));
+	siteStaticTransport.fetch = async () =>
+		new Response(new Uint8Array([35, 32, 255]), {
+			headers: { "content-type": "text/plain" },
+		});
 	expect(
 		await robots.inspectSiteRobots(new URL("https://acme.com/")),
 	).toMatchObject({
@@ -376,7 +419,7 @@ it("rejects invalid UTF-8 even inside a robots comment", async () => {
 it.each(["10.0.0.1", "192.0.2.1", "::1", "2001:db8::1", "::ffff:8.8.8.8"])(
 	"checks every DNS answer before transport: %s",
 	async (address) => {
-		safeFetchTransport.lookup = async () => [
+		siteStaticTransport.lookup = async () => [
 			{ address: "93.184.216.34", family: 4 },
 			{ address, family: address.includes(":") ? 6 : 4 },
 		];
@@ -389,11 +432,12 @@ it.each(["10.0.0.1", "192.0.2.1", "::1", "2001:db8::1", "::ffff:8.8.8.8"])(
 			retryable: false,
 		});
 		expect(calls).toHaveLength(0);
+		expect(budget.reservations).toBe(0);
 	},
 );
 
 it("rechecks same-origin DNS before each robots redirect hop", async () => {
-	safeFetchTransport.lookup = async (host) => {
+	siteStaticTransport.lookup = async (host) => {
 		lookups.push(host);
 		return [
 			{
@@ -402,7 +446,7 @@ it("rechecks same-origin DNS before each robots redirect hop", async () => {
 			},
 		];
 	};
-	safeFetchTransport.fetch = async (url, init) => {
+	siteStaticTransport.fetch = async (url, init) => {
 		calls.push({ url, init });
 		return new Response(null, {
 			status: 302,
@@ -444,6 +488,78 @@ it("uses the longer disallow instead of a shorter allow", () => {
 			"/private",
 		),
 	).toBe("disallowed");
+});
+
+it.each(["REQUEST_UNCERTAIN", "UNKNOWN_CODE", "DEADLINE_EXCEEDED"])(
+	"does not advertise a robots scheduler retry for %s",
+	async (code) => {
+		siteStaticTransport.fetch = async (url, init) => {
+			calls.push({ url, init });
+			throw Object.assign(new Error("synthetic"), { code });
+		};
+		expect(
+			await robots.inspectSiteRobots(new URL("https://acme.com/")),
+		).toEqual({
+			outcome: "refused",
+			status: "SKIPPED",
+			reason: "robots_unreachable",
+			retryable: false,
+		});
+		expect(calls).toHaveLength(1);
+	},
+);
+
+it.each([200, 404, 503, 302])(
+	"refuses encoded robots before HTTP %s semantics",
+	async (status) => {
+		siteStaticTransport.fetch = async () =>
+			new Response(null, {
+				status,
+				headers: { "content-encoding": "gzip", location: "/policy" },
+			});
+		expect(
+			await robots.inspectSiteRobots(new URL("https://acme.com/")),
+		).toEqual({
+			outcome: "refused",
+			status: "SKIPPED",
+			reason: "robots_unsupported",
+			retryable: false,
+		});
+	},
+);
+it.each([
+	"text/html",
+	"text/plain, text/plain",
+	"text/plain; charset=iso-8859-1",
+	"",
+	"application/octet-stream",
+])("refuses unsafe robots media %s", async (media) => {
+	siteStaticTransport.fetch = async () =>
+		new Response("User-agent: *\nAllow: /", {
+			headers: { "content-type": media },
+		});
+	expect(await robots.inspectSiteRobots(new URL("https://acme.com/"))).toEqual({
+		outcome: "refused",
+		status: "SKIPPED",
+		reason: "robots_unsupported",
+		retryable: false,
+	});
+});
+it.each([
+	"CONTENT_ENCODING_REFUSED",
+	"MEDIA_REFUSED",
+	"ENCODING_INVALID",
+	"BODY_TOO_LARGE",
+])("maps native robots resource refusal %s", async (code) => {
+	siteStaticTransport.fetch = async () => {
+		throw Object.assign(new Error("synthetic"), { code });
+	};
+	expect(await robots.inspectSiteRobots(new URL("https://acme.com/"))).toEqual({
+		outcome: "refused",
+		status: "SKIPPED",
+		reason: code === "BODY_TOO_LARGE" ? "robots_limit" : "robots_unsupported",
+		retryable: false,
+	});
 });
 
 it("obeys a root disallow rule", () => {

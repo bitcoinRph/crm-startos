@@ -100,7 +100,7 @@ export const safeFetchTransport = {
 	fetch: (url: URL, init: PinnedFetchInit) => fetch(url, init),
 };
 
-function retryableTransportError(error: Error): boolean {
+export function retryableTransportError(error: Error): boolean {
 	if (!("code" in error)) return false;
 	return SAFE_FETCH.retryableTransportErrors.some(
 		(code) => code === error.code,

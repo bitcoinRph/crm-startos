@@ -163,14 +163,17 @@ Startup does not throw.
 It makes no brand network calls and never falls back to Context.dev.
 Its brand tasks leave new companies `PENDING` without charging the research budget.
 The capability list reports the unavailable site reader and its reason.
-This setting controls brand enrichment only. Context.dev person lookup and
-`research_company` remain separate. With a stored key, `research_company` can
-still send a company URL to Context.dev and spend two research-budget units
-under `SITE` or an invalid brand setting.
+This setting controls brand enrichment only. Context.dev person lookup remains separate.
+`research_company` uses only the signed-in owner's active ChatGPT Codex connection and selected model.
+It sends bounded public website text, without CRM notes, contacts, names or record identifiers.
+It never falls back to Context.dev or Gateway.
 
 The variable is documented in `.env.example` and root `turbo.json` `globalPassThroughEnv`.
 The API does not read it, so `env.validation.ts` does not declare it.
-No site reader endpoint or token is implemented.
+`CRM_CRAWL4AI_ORIGIN` and `CRM_CRAWL4AI_TOKEN` configure the optional official Crawl4AI raw-document processor.
+The origin accepts HTTP loopback only. These variables configure only the agent.
+Root Turbo passes both values without using them as cache keys.
+No value enables public reads. Source approvals remain empty and `target_admission_not_wired` remains unconditional.
 
 `CRM_SITE_LIVE_APPROVAL` names an owner-approved decision record. Leave it unset.
 The source approval list in `SITE_LIVE_READ` is frozen and empty.
@@ -203,8 +206,8 @@ Workspace onboarding opens the CRM without a Context key.
 
 - **The stored key serves separate jobs.** Brand enrichment by domain uses it only
   when the brand provider is `CONTEXT_DEV`. Person lookup uses it for a LinkedIn
-  URL already on the record. The optional `research_company` tool also uses it
-  for a Context.dev research brief; the brand provider does not govern that tool.
+  URL already on the record. Employer-site portraits retain the Context.dev source.
+  Company research no longer uses this key.
 - No research-key gate blocks ordinary CRM access. Local inference does not supply external research sources.
 - **Nothing is lost while waiting.** A keyless `brand` task settles `SKIPPED` *before*
   anything marks the row `RUNNING`, and `settle` only overwrites `RUNNING` — so the

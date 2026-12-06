@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import { safeFetchTransport } from "@crm/db/safe-fetch";
-import { SITE_LIVE_READ } from "../agent/lib/site-config";
-import { siteReaderAccess } from "../agent/lib/site-live-read";
+
 import { SITE_TARGET } from "../agent/lib/site-target-config";
 import * as guard from "../agent/lib/site-target-guard";
 
@@ -111,11 +110,88 @@ it.each([
 	},
 );
 
-it("reports the public-suffix blocker instead of claiming a passing self-check", () => {
-	expect(guard.siteTargetGuardSelfCheck?.()).toEqual({
-		status: "failed",
-		blockers: ["public_suffix_validation_unavailable"],
+it.each([
+	"acme.com?",
+	"acme.com#",
+	"https://ACME.com./?",
+	"https://ACME.com./#",
+	"https://acme.com/?#",
+])("returns a canonical origin root for empty delimiters: %s", (input) => {
+	expect(guard.normalizeSiteTarget(input)?.href).toBe("https://acme.com/");
+	expect(guard.inspectSiteTarget(input, 0)).toEqual({
+		outcome: "admitted",
+		target: new URL("https://acme.com/"),
+		registrableDomain: "acme.com",
 	});
+	expect(dnsCalls).toBe(0);
+	expect(fetchCalls).toBe(0);
+});
+
+it("passes its offline behavior probes with valid platform configuration", () => {
+	expect(guard.siteTargetGuardSelfCheck()).toEqual({
+		status: "passed",
+		blockers: [],
+	});
+	expect(dnsCalls).toBe(0);
+	expect(fetchCalls).toBe(0);
+});
+
+it("fails closed when the platform exclusion list is empty", () => {
+	expect(guard.siteTargetGuardSelfCheck([])).toEqual({
+		status: "failed",
+		blockers: ["blocked_hosts_invalid"],
+	});
+	const blockedHosts = SITE_TARGET.blockedHosts;
+	try {
+		Object.defineProperty(SITE_TARGET, "blockedHosts", { value: [] });
+		expect(guard.inspectSiteTarget("acme.com", 0)).toEqual({
+			outcome: "refused",
+			status: "PENDING",
+			reason: "blocked_hosts_invalid",
+			retryable: false,
+		});
+		expect(
+			guard.siteConnectionAllowed(
+				new URL("https://weibo.com/"),
+				new URL("https://weibo.com/"),
+			),
+		).toBe(false);
+	} finally {
+		Object.defineProperty(SITE_TARGET, "blockedHosts", { value: blockedHosts });
+	}
+	expect(dnsCalls).toBe(0);
+	expect(fetchCalls).toBe(0);
+});
+
+it("fails closed when the configured self-check probes are absent", () => {
+	const probes = SITE_TARGET.selfCheckDomains;
+	try {
+		Object.defineProperty(SITE_TARGET, "selfCheckDomains", { value: [] });
+		expect(guard.siteTargetGuardSelfCheck()).toEqual({
+			status: "failed",
+			blockers: ["public_suffix_self_check_failed"],
+		});
+	} finally {
+		Object.defineProperty(SITE_TARGET, "selfCheckDomains", { value: probes });
+	}
+});
+
+it("detects disabled private-suffix validation instead of returning a constant pass", () => {
+	const options = SITE_TARGET.publicSuffix;
+	try {
+		Object.defineProperty(SITE_TARGET, "publicSuffix", {
+			value: { allowPrivateDomains: false },
+		});
+		expect(guard.siteTargetGuardSelfCheck()).toEqual({
+			status: "failed",
+			blockers: ["public_suffix_self_check_failed"],
+		});
+	} finally {
+		Object.defineProperty(SITE_TARGET, "publicSuffix", { value: options });
+	}
+	expect(guard.siteTargetGuardSelfCheck().status).toBe("passed");
+	expect(dnsCalls).toBe(0);
+	expect(fetchCalls).toBe(0);
 });
 
 it.each(["com", "cn", "uk", "com.", "localhost"])(
@@ -123,10 +199,7 @@ it.each(["com", "cn", "uk", "com.", "localhost"])(
 	(host) => {
 		expect(guard.siteTargetGuardSelfCheck([host])).toEqual({
 			status: "failed",
-			blockers: [
-				"blocked_hosts_invalid",
-				"public_suffix_validation_unavailable",
-			],
+			blockers: ["blocked_hosts_invalid"],
 		});
 		expect(dnsCalls).toBe(0);
 		expect(fetchCalls).toBe(0);
@@ -153,24 +226,113 @@ it("refuses connections with invalid configured platform entries", () => {
 	expect(fetchCalls).toBe(0);
 });
 
-it("keeps full suffix validation unavailable after cheap platform validation", () => {
-	expect(guard.siteTargetGuardSelfCheck(["weibo.com", "co.uk"])).toEqual({
+it.each([
+	"co.uk",
+	"github.io",
+	"blogspot.com",
+	"a.ck",
+	"foo.kawasaki.jp",
+	"foo.invalid",
+])("rejects a nonregistrable configured platform host: %s", (host) => {
+	expect(guard.siteTargetGuardSelfCheck([host])).toEqual({
 		status: "failed",
-		blockers: ["public_suffix_validation_unavailable"],
+		blockers: ["blocked_hosts_invalid"],
 	});
+	expect(dnsCalls).toBe(0);
+	expect(fetchCalls).toBe(0);
 });
 
-it.each(["acme.com", "co.uk", "github.io"])(
-	"refuses incomplete domain proof without DNS: %s",
-	async (domain) => {
-		expect(await guard.inspectSiteTarget?.(domain, 0)).toEqual({
-			outcome: "refused",
-			status: "PENDING",
-			reason: "public_suffix_validation_unavailable",
-			retryable: false,
+it.each([
+	"co.uk",
+	"github.io",
+	"blogspot.com",
+	"a.ck",
+	"foo.kawasaki.jp",
+	"acme.invalid",
+])("refuses a nonregistrable target without DNS: %s", (domain) => {
+	expect(guard.inspectSiteTarget(domain, 0)).toEqual({
+		outcome: "refused",
+		status: "SKIPPED",
+		reason: "hostname_not_registrable",
+		retryable: false,
+	});
+	expect(dnsCalls).toBe(0);
+	expect(fetchCalls).toBe(0);
+});
+
+it.each([
+	["ACME.com.", "https://acme.com/", "acme.com"],
+	["www.acme.co.uk", "https://www.acme.co.uk/", "acme.co.uk"],
+	["tenant.github.io", "https://tenant.github.io/", "tenant.github.io"],
+	[
+		"tenant.blogspot.com",
+		"https://tenant.blogspot.com/",
+		"tenant.blogspot.com",
+	],
+	["b.a.ck", "https://b.a.ck/", "b.a.ck"],
+	["www.ck", "https://www.ck/", "www.ck"],
+	["sub.www.ck", "https://sub.www.ck/", "www.ck"],
+	["city.kawasaki.jp", "https://city.kawasaki.jp/", "city.kawasaki.jp"],
+	["bücher.de", "https://xn--bcher-kva.de/", "xn--bcher-kva.de"],
+	["acme.cn", "https://acme.cn/", "acme.cn"],
+	["weibo.com.evil.com", "https://weibo.com.evil.com/", "evil.com"],
+])(
+	"admits only local domain proof without authorizing transport: %s",
+	(input, href, domain) => {
+		expect(guard.inspectSiteTarget(input, 0)).toEqual({
+			outcome: "admitted",
+			target: new URL(href),
+			registrableDomain: domain,
 		});
 		expect(dnsCalls).toBe(0);
 		expect(fetchCalls).toBe(0);
+	},
+);
+
+it.each(["co.uk", "github.io", "a.ck", "foo.kawasaki.jp", "acme.invalid"])(
+	"rejects nonregistrable connection origins before DNS: %s",
+	(host) => {
+		const url = new URL(`https://${host}/robots.txt`);
+		expect(guard.siteConnectionAllowed(url, url)).toBe(false);
+		expect(dnsCalls).toBe(0);
+		expect(fetchCalls).toBe(0);
+	},
+);
+
+it.each([
+	[
+		"publicSuffix",
+		{ allowPrivateDomains: false },
+		"public_suffix_self_check_failed",
+	],
+	["blockedHosts", ["github.io"], "blocked_hosts_invalid"],
+] as const)(
+	"keeps target admission pending after a failed %s self-check",
+	(key, value, reason) => {
+		const previous = SITE_TARGET[key];
+		try {
+			Object.defineProperty(SITE_TARGET, key, { value });
+			expect(guard.inspectSiteTarget("acme.com", 0)).toEqual({
+				outcome: "refused",
+				status: "PENDING",
+				reason,
+				retryable: false,
+			});
+		} finally {
+			Object.defineProperty(SITE_TARGET, key, { value: previous });
+		}
+		expect(dnsCalls).toBe(0);
+		expect(fetchCalls).toBe(0);
+	},
+);
+
+it.each(["weixin.qq.com", "tenant.github.io", "www.ck", "city.kawasaki.jp"])(
+	"accepts canonical registrable platform configuration: %s",
+	(host) => {
+		expect(guard.siteTargetGuardSelfCheck([host])).toEqual({
+			status: "passed",
+			blockers: [],
+		});
 	},
 );
 
@@ -210,26 +372,4 @@ it("keeps invalid target syntax SKIPPED with no network", async () => {
 	});
 	expect(dnsCalls).toBe(0);
 	expect(fetchCalls).toBe(0);
-});
-
-it("keeps shipped source approvals empty and a non-fake reader inaccessible", async () => {
-	let reads = 0;
-	const reader = {
-		id: "static",
-		async read() {
-			reads++;
-			return { outcome: "refused" as const, reason: "forbidden" };
-		},
-	};
-	expect(SITE_LIVE_READ.approvedReaders).toHaveLength(0);
-	expect(
-		(await siteReaderAccess(reader).read(new URL("https://acme.com/"))).outcome,
-	).toBe("refused");
-	expect(reads).toBe(0);
-});
-
-it("normalizes a company HTTPS origin without granting approval", () => {
-	expect(guard.normalizeSiteTarget?.("https://ACME.com./")?.href).toBe(
-		"https://acme.com/",
-	);
 });

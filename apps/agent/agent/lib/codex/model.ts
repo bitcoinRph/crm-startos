@@ -118,6 +118,14 @@ function codexOptions(
 	};
 }
 
+function providerFetch(transport: CodexFetch) {
+	return Object.assign(transport, {
+		preconnect() {
+			throw new Error("CODEX_DESTINATION_DENIED");
+		},
+	});
+}
+
 export function createCodexModel(
 	userId: string,
 	modelId: string,
@@ -130,7 +138,7 @@ export function createCodexModel(
 			baseURL: CODEX.platform.baseURL,
 			apiKey: "resolved-per-request",
 			name: "crm.openai",
-			fetch: async (input, init) => {
+			fetch: providerFetch(async (input, init) => {
 				if (String(input) !== endpoint)
 					throw new Error("CODEX_DESTINATION_DENIED");
 				const credential = platformKey(
@@ -139,7 +147,7 @@ export function createCodexModel(
 				const headers = new Headers(init?.headers);
 				headers.set("Authorization", `Bearer ${credential.apiKey}`);
 				return transport(input, { ...init, headers, redirect: "error" });
-			},
+			}),
 		}).responses(modelId);
 		return {
 			specificationVersion: "v4",
@@ -155,7 +163,7 @@ export function createCodexModel(
 		baseURL: CODEX.backend.baseURL,
 		apiKey: "resolved-per-request",
 		name: "crm.codex",
-		fetch: async (input, init) => {
+		fetch: providerFetch(async (input, init) => {
 			if (String(input) !== endpoint)
 				throw new Error("CODEX_DESTINATION_DENIED");
 			const raw = requestText.safeParse(init?.body);
@@ -180,7 +188,7 @@ export function createCodexModel(
 				await resolveCodexCredential(userId, transport, credential.accessToken),
 			);
 			return send(renewed);
-		},
+		}),
 	}).responses(modelId);
 	const stream = (options: LanguageModelV4CallOptions) =>
 		provider.doStream(codexOptions(options));
