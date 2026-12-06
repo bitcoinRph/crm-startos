@@ -13,6 +13,7 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import * as live from "../agent/lib/site-live-read";
 import * as staticReader from "../agent/lib/site-static-reader";
+import { isDisposableLoopbackTestDatabase } from "./disposable-loopback-database";
 
 const fixtureFetch = globalThis.fetch;
 
@@ -36,11 +37,9 @@ export async function researchSessionFixture(
 		inferenceMode?: "DISABLED" | "LOCAL" | "LEGACY_GATEWAY";
 	} = {},
 ) {
-	const database = new URL(process.env.DATABASE_URL ?? "");
 	if (
 		process.env.NODE_ENV !== "test" ||
-		database.hostname !== "127.0.0.1" ||
-		!database.pathname.endsWith("_test")
+		!isDisposableLoopbackTestDatabase(process.env.TEST_DATABASE_URL)
 	)
 		throw new Error("Disposable loopback database required");
 	const root = resolve(import.meta.dir, "../../..");
