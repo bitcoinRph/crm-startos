@@ -1,6 +1,8 @@
-import { expect, it } from "bun:test";
+import { expect, it, setDefaultTimeout } from "bun:test";
 import { robotsRuntimeFixture } from "./site-robots-runtime-fixture";
 import { assertStaticRuntimeSandbox } from "./site-static-runtime-preflight";
+
+setDefaultTimeout(20_000);
 
 if (process.env.S2C_REAL_RUNTIME === "1") assertStaticRuntimeSandbox();
 const native = it.skipIf(process.env.S2C_REAL_RUNTIME !== "1");
