@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.23.1](https://github.com/bitcoinRph/crm-startos/compare/v1.23.0...v1.23.1) (2026-12-06)
+
+
+### Fixes
+
+* **agent:** log start-up and telemetry lines to stderr and lint console calls ([#64](https://github.com/bitcoinRph/crm-startos/issues/64)) ([7d3e288](https://github.com/bitcoinRph/crm-startos/commit/7d3e288b12d5d535692297af2411c1deaaf29f3b))
+
 ## [1.23.0](https://github.com/bitcoinRph/crm-startos/compare/v1.22.1...v1.23.0) (2026-10-24)
 
 
