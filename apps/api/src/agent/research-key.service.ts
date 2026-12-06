@@ -16,12 +16,6 @@ export type KeyCheck =
 	| { outcome: "invalid"; reason: string }
 	| { outcome: "unknown"; reason: string };
 
-/**
- * Checking a Context key means calling Context, and a vendor client in this
- * process is the thing `docs/api.md` forbids. So the agent — which owns that
- * client, and the one place that knows a 401 from a 429 — is asked, and this
- * service only carries the question there and the answer back.
- */
 @Injectable()
 export class ResearchKeyService {
 	private readonly logger = new Logger(ResearchKeyService.name);

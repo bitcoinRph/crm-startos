@@ -3,11 +3,6 @@ import { cn } from "@crm/ui/lib/utils";
 import Image from "next/image";
 import type { MockCompany } from "./companies";
 
-/**
- * The square a company is drawn in inside the mock. Our own record renders the
- * product mark on a light chip; everyone else renders the artwork the agent
- * mirrored for them.
- */
 export function CompanyMark({
 	company,
 	size,

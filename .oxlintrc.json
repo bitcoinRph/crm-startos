@@ -4,7 +4,10 @@
 	"categories": {
 		"correctness": "off"
 	},
-	"jsPlugins": ["./tools/oxlint/anti-slop/index.ts"],
+	"jsPlugins": [
+		"./tools/oxlint/anti-slop/index.ts",
+		"./tools/oxlint/repo-rules/index.ts"
+	],
 	"ignorePatterns": [
 		"**/node_modules/**",
 		"**/dist/**",
@@ -29,7 +32,8 @@
 		"anti-slop/no-unknown-parameters": "error",
 		"anti-slop/no-unknown-type-aliases": "error",
 		"anti-slop/no-unsafe-dictionary-type": "error",
-		"anti-slop/no-widen-then-assert": "error"
+		"anti-slop/no-widen-then-assert": "error",
+		"repo-rules/no-code-comments": "error"
 	},
 	"overrides": [
 		{
