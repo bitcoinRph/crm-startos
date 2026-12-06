@@ -102,7 +102,7 @@ export function unavailable(env: string): UnavailableCapability {
 
 export async function logCapabilities(): Promise<void> {
 	for (const capability of await capabilities()) {
-		console.log(
+		console.error(
 			`[agent] ${capability.enabled ? "on " : "off"}  ${capability.label} (${capability.from})`,
 		);
 	}

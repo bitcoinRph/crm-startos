@@ -11,7 +11,7 @@ setDefaultChangeActor({ kind: "AGENT" });
 
 void logCapabilities();
 
-onTelemetryProblem((message) => console.debug(`[telemetry] ${message}`));
+onTelemetryProblem((message) => console.error(`[telemetry] ${message}`));
 
 void syncVersion();
 
