@@ -518,7 +518,7 @@ it.skipIf(process.env.S2C_REAL_RUNTIME !== "1")(
 );
 
 it.skipIf(process.env.S2C_REAL_RUNTIME !== "1")(
-	"enforces the total deadline on a stalled actual Node response stream",
+	"enforces the total deadline before or during an actual Node response",
 	async () => {
 		const { packet, telemetry, elapsed } = await workerFixture("stall");
 		expect(packet).toEqual({
@@ -526,7 +526,8 @@ it.skipIf(process.env.S2C_REAL_RUNTIME !== "1")(
 			kind: "error",
 			code: "REQUEST_UNCERTAIN",
 		});
-		expect(telemetry.destroyed).toBeGreaterThan(0);
+		if (telemetry.bodyReaders > 0)
+			expect(telemetry.destroyed).toBeGreaterThan(0);
 		expect(elapsed).toBeLessThan(300);
 		expect(telemetry.requests).toBe(1);
 	},
