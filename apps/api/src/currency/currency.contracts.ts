@@ -12,10 +12,6 @@ export const setReportingCurrencyInput = z.object({
 	currency: currencyCode,
 });
 
-export type SetReportingCurrencyInput = z.infer<
-	typeof setReportingCurrencyInput
->;
-
 export const setManualRateInput = z.object({
 	currency: currencyCode,
 	rate: z
@@ -24,13 +20,9 @@ export const setManualRateInput = z.object({
 		.finite("That is not a rate."),
 });
 
-export type SetManualRateInput = z.infer<typeof setManualRateInput>;
-
 export const removeManualRateInput = z.object({
 	currency: currencyCode,
 });
-
-export type RemoveManualRateInput = z.infer<typeof removeManualRateInput>;
 
 const rateSourceOutput = z.enum([RateSource.FETCHED, RateSource.MANUAL]);
 
@@ -73,5 +65,4 @@ export const currencySettingsOutput = z.object({
 });
 
 export type CurrencyRate = z.infer<typeof currencyRateOutput>;
-export type CurrencyInUse = z.infer<typeof currencyInUseOutput>;
 export type CurrencySettings = z.infer<typeof currencySettingsOutput>;

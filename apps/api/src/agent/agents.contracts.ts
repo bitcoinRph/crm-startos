@@ -172,8 +172,6 @@ const agentListItemOutput = z.object({
 
 export const agentListOutput = z.array(agentListItemOutput);
 
-export type AgentListItem = z.infer<typeof agentListItemOutput>;
-
 export const agentReviseOutput = z.object({ versionId: z.string() });
 
 export const agentFilesOutput = z.object({
@@ -259,8 +257,6 @@ export const agentByIdOutput = z.object({
 	capabilities: agentCapabilitiesResultOutput,
 });
 
-export type AgentDetail = z.infer<typeof agentByIdOutput>;
-
 const agentRunEventOutput = z.object({
 	id: z.string(),
 	sequence: z.number(),
@@ -320,8 +316,6 @@ const agentRunSummaryOutput = z.object({
 
 export const agentHistoryOutput = z.array(agentRunSummaryOutput);
 
-export type AgentRunSummary = z.infer<typeof agentRunSummaryOutput>;
-
 const agentAuditEventOutput = z.object({
 	id: z.string(),
 	type: z.string(),
@@ -337,8 +331,6 @@ const agentAuditEventOutput = z.object({
 });
 
 export const agentActivityOutput = z.array(agentAuditEventOutput);
-
-export type AgentAuditEventSummary = z.infer<typeof agentAuditEventOutput>;
 
 export const agentUpdateOutput = z.object({
 	id: z.string(),

@@ -8,8 +8,6 @@ export const fieldListInput = z.object({
 	includeArchived: z.boolean().default(false),
 });
 
-export type FieldListInput = z.infer<typeof fieldListInput>;
-
 export const fieldByKeyInput = z.object({
 	entity: fieldEntity,
 	key: z.string().trim().min(1),
