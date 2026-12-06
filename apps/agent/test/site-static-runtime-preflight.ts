@@ -15,8 +15,6 @@ import { isAbsolute } from "node:path";
 
 const prefix = "[static-runtime preflight]";
 const fixturePins = ["93.184.216.34", "1.1.1.1"];
-// Linux x64 Node 24.21.0 executable from the retained S2d/S2e receipts.
-// Hash the executable without launching it: refusal must precede ANY child.
 const nodeSha256 =
 	"7fde7b8afa198da66257f42ee2001d874c7355631e6d1579a5fb5ef1f246df4c";
 
@@ -55,9 +53,6 @@ export function assertStaticRuntimeNetwork(network: SandboxNetwork) {
 	for (const line of network.ipv6Routes.trim().split("\n")) {
 		const fields = line.trim().split(/\s+/);
 		const zero = "0".repeat(32);
-		// Linux exposes an unreachable ::/0 sentinel even with no routes.
-		// It is NOT a forwarding default. Permit only that exact reject row
-		// or the kernel's local ::1/128 route, never an external/default route.
 		const reject =
 			fields[0] === zero &&
 			fields[1] === "00" &&

@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { assertStaticRuntimeSandbox } from "./site-static-runtime-preflight";
 
-// No process/listener is created until the shared kernel + exact-binary guard passes.
 export function robotsRuntimeFixture(mode: string) {
 	const node = assertStaticRuntimeSandbox();
 	const directory = mkdtempSync(join(tmpdir(), "robots-runtime-"));

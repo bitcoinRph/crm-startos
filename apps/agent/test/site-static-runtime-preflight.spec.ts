@@ -262,8 +262,6 @@ it.each([
 				TMPDIR: tmpdir(),
 				CRM_TELEMETRY_DISABLED: "1",
 				S2C_REAL_RUNTIME: "1",
-				// Bun is deliberately NOT the exact Node24 executable. Even an
-				// otherwise valid namespace must refuse before executing it.
 				S2C_TEST_NODE: process.execPath,
 			},
 			stdout: "pipe",

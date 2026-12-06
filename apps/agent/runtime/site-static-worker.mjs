@@ -1,4 +1,3 @@
-// One request, no redirects, no browser, no environment configuration.
 import assert from "node:assert/strict";
 import https from "node:https";
 import net from "node:net";
@@ -221,7 +220,6 @@ function start(text) {
 		);
 		request.on("socket", (socket) =>
 			socket.once("secureConnect", () => {
-				// From this point Node may have flushed GET; never advertise a retry.
 				secureConnected = true;
 				if (
 					!socket.authorized ||

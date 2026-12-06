@@ -72,7 +72,6 @@ it.each([
 	}
 });
 
-// Portable stage-contract fixture: no TLS, network, or real-version proof.
 it.each([
 	["ECONNRESET", "before"],
 	["ECONNRESET", "after"],

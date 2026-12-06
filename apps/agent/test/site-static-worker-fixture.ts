@@ -5,8 +5,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertStaticRuntimeSandbox } from "./site-static-runtime-preflight";
 
-// Synthetic trust is injected only by this test fixture, never a product option.
-// Run in the loopback-only namespace with unprivileged port 443 enabled.
 export async function workerFixture(
 	body: Uint8Array | "stall",
 	encoding?: string,

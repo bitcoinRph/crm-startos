@@ -202,7 +202,6 @@ export function verifyResearchEvidence(
 		if (
 			quotes.every((item) => item !== null) &&
 			quotes.some((item) => grounded(value.text, item ?? "")) &&
-			// A conservative lexical conflict check, not proof of semantic truth.
 			!sources.data.some((page) => grounded(value.text, page.markdown, true))
 		) {
 			brief[field] = value.text;

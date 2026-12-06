@@ -10,8 +10,6 @@ export const getSession = cache(
 );
 
 export const getBrowserSession = cache(async (): Promise<Session | null> => {
-	// Human bridge authority must come from a validated browser cookie, never
-	// BetterAuth's synthetic API-key session. Do not forward other credentials.
 	const cookie = (await headers()).get("cookie");
 	if (!cookie) return null;
 	return auth.api.getSession({ headers: new Headers({ cookie }) });

@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 const worker = fileURLToPath(
 	new URL("../runtime/site-static-worker.mjs", import.meta.url),
 );
-// Portable protocol controls: native HTTPS is replaced, no network is possible.
 async function fixture(
 	input: string,
 	media: string | null = "text/plain",

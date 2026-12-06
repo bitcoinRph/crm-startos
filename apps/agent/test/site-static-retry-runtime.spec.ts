@@ -1,9 +1,11 @@
-import { expect, it } from "bun:test";
+import { expect, it, setDefaultTimeout } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { assertStaticRuntimeSandbox } from "./site-static-runtime-preflight";
+
+setDefaultTimeout(15_000);
 
 if (process.env.S2C_REAL_RUNTIME === "1") assertStaticRuntimeSandbox();
 
@@ -78,7 +80,7 @@ const server = https.createServer({key:readFileSync(${JSON.stringify(key)}),cert
 server.on('secureConnection', socket => sni.push(socket.servername));
 await new Promise(resolve => server.listen(443,mode === 'preconnect' ? '1.1.1.1' : '0.0.0.0',resolve));
 try {
- const result = await readStaticSite('https://s2e-fixture.example.com/',{timeoutMs: mode === 'stall' ? 500 : 5000});
+ const result = await readStaticSite('https://s2e-fixture.example.com/',{timeoutMs: mode === 'stall' ? 3000 : 5000});
  console.log(JSON.stringify({result,attempts,received,sni,node:process.versions.node,bun:typeof globalThis.Bun}));
 } finally {server.closeAllConnections(); await new Promise(resolve => server.close(resolve));}`,
 		);

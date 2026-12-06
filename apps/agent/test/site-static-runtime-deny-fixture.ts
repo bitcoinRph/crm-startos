@@ -4,7 +4,6 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 
-// A missing preflight must fail an assertion, never reach a real side effect.
 function deny(): never {
 	process.stderr.write("STATIC_RUNTIME_FORBIDDEN_SIDE_EFFECT\n");
 	throw new Error("STATIC_RUNTIME_FORBIDDEN_SIDE_EFFECT");
