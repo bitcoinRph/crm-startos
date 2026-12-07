@@ -20,6 +20,7 @@
 		"packages/db/src/generated/**",
 		"packages/ui/src/components/**",
 		"tools/oxlint/anti-slop/**",
+		"tools/oxlint/repo-rules/**",
 		"deploy/**"
 	],
 	"rules": {
