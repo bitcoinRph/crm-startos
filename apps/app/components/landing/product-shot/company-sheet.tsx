@@ -29,10 +29,6 @@ const QUESTIONS = [
 	"What has changed recently?",
 ];
 
-/**
- * The record panel, as the app draws it on a wide screen: a sheet pinned to the
- * right of the list. Its mobile twin is `CompanyDrawer`.
- */
 export function CompanySheet() {
 	return (
 		<div className="absolute inset-y-0 right-[1.5px] flex w-[814px] flex-col border-border border-l bg-card shadow-lg">
@@ -251,11 +247,6 @@ function SheetComposer({ compact }: { compact?: boolean }) {
 	);
 }
 
-/**
- * The same record on a phone. The app swaps its sheet for a bottom drawer at
- * this width (`components/responsive-sheet.tsx`), so the shot does too —
- * a clipped desktop sheet would be a picture of a product that does not exist.
- */
 export function CompanyDrawer() {
 	return (
 		<div className="absolute inset-x-0 bottom-0 flex h-[440px] flex-col overflow-clip rounded-t-xl border-border border-t bg-card shadow-lg">

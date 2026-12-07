@@ -52,7 +52,6 @@ const researchKey = (configured: boolean) => ({
 	result: { data: { configured, hint: configured ? "••••9876" : null } },
 });
 
-/** Answers both gate procedures, counting the calls to each. */
 function setup({
 	onboarded = true,
 	canRename = true,
@@ -228,8 +227,6 @@ describe("proxy", () => {
 			),
 		).toBeNull();
 
-		// A reset database, a removed key: the browser is carrying nothing that
-		// could keep saying the gate was satisfied.
 		setup({ onboarded: false });
 		expect(
 			redirectedTo(

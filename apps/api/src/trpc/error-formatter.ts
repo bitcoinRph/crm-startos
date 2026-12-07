@@ -17,16 +17,6 @@ const failedParse = z
 	.nullable()
 	.catch(null);
 
-/**
- * tRPC stringifies a failed input parse into the whole `ZodError`, so a form
- * that sends eight characters too few shows the reader a JSON array with
- * `code`, `minimum`, `inclusive` and a `path` in it. The sentence we wrote for
- * that rule is in there, and it is the only part anybody wants.
- *
- * Read by duck-typing rather than `instanceof ZodError`: the error crosses a
- * package boundary, and two copies of zod in a workspace would silently stop
- * matching and put the JSON back on screen.
- */
 function issuesIn(cause: unknown): Issue[] | null {
 	return failedParse.parse(cause)?.issues ?? null;
 }
@@ -35,8 +25,6 @@ function sentence(issue: Issue): string | null {
 	const message = issue.message.trim();
 	if (message === "") return null;
 
-	// Zod's own defaults ("Required", "Invalid input") name nothing, so they are
-	// only useful with the field in front of them. Ours are whole sentences.
 	if (/[.!?]$/.test(message)) return message;
 
 	const field = issue.path

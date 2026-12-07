@@ -20,10 +20,10 @@
 		"packages/db/src/generated/**",
 		"packages/ui/src/components/**",
 		"tools/oxlint/anti-slop/**",
-		"tools/oxlint/repo-rules/**",
 		"deploy/**"
 	],
 	"rules": {
+		"no-console": ["error", { "allow": ["error", "warn"] }],
 		"anti-slop/no-chained-type-assertions": "error",
 		"anti-slop/no-conditional-empty-object-spread": "error",
 		"anti-slop/no-known-value-widening": "error",
@@ -34,9 +34,27 @@
 		"anti-slop/no-unknown-type-aliases": "error",
 		"anti-slop/no-unsafe-dictionary-type": "error",
 		"anti-slop/no-widen-then-assert": "error",
+		"repo-rules/no-code-comments": "error",
 		"repo-rules/no-hand-rolled-local-database-host-check": "error"
 	},
 	"overrides": [
+		{
+			"files": [
+				"**/scripts/**",
+				"**/test/**",
+				"**/tests/**",
+				"**/evals/**",
+				"**/*.spec.ts",
+				"**/*.spec.tsx",
+				"**/*.eval.ts",
+				"packages/db/peek.ts",
+				"packages/db/prisma/seed.ts",
+				"packages/db/src/client.ts"
+			],
+			"rules": {
+				"no-console": "off"
+			}
+		},
 		{
 			"files": [
 				"**/test/**",

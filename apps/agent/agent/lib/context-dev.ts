@@ -91,11 +91,6 @@ export type KeyCheck =
 	| { outcome: "invalid"; reason: string }
 	| { outcome: "unknown"; reason: string };
 
-/**
- * A free-provider address is refused with a documented 422 before any brand is
- * resolved, and a lookup that resolves nothing is not billed — so this proves
- * the key authenticates without spending a credit.
- */
 const PROBE_EMAIL = "key-check@gmail.com";
 
 export async function verifyKey(key: string): Promise<KeyCheck> {
