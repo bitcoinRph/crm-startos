@@ -336,7 +336,6 @@ export class FieldsService {
 		return { queued: result.queued > 0 || result.merged > 0 };
 	}
 
-	/** Every agent-filled field is inherently blank on a record that was just created. */
 	async queueBackfillForNewRecord(
 		entity: FieldEntity,
 		recordId: string,
@@ -479,12 +478,6 @@ export class FieldsService {
 		return byRecord;
 	}
 
-	/**
-	 * SELECT and USER fields are the only types with a fixed, small
-	 * vocabulary a facet can count, but only the ones an admin turned on
-	 * (`showOnFilter`) actually render — same opt-in as `showOnTable`, so the
-	 * filter bar doesn't fill up with every field ever created.
-	 */
 	async filters(entity: FieldEntity): Promise<SerializedField[]> {
 		const definitions = await this.filterableFieldsFor(entity);
 		return definitions.map(serializeField);
@@ -505,12 +498,6 @@ export class FieldsService {
 		});
 	}
 
-	/**
-	 * Counted by joining straight to the entity table through `FieldValue`'s
-	 * relation, filtered by the same search/archived condition as the rest of
-	 * that list's facets — never by first fetching every matching id, which
-	 * would not scale past a few thousand records.
-	 */
 	async filterFacetCounts(
 		entity: FieldEntity,
 		relationWhere:
@@ -578,7 +565,6 @@ export class FieldsService {
 		return facetCounts;
 	}
 
-	/** Translates selected filter values (by field key) into `FieldValue` `AND` conditions. */
 	fieldFilters(
 		definitions: FieldDefinitionWithOptions[],
 		selected: Record<string, string[]>,

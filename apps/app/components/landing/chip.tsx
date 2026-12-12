@@ -1,11 +1,6 @@
 import { cn } from "@crm/ui/lib/utils";
 import type * as React from "react";
 
-/**
- * The inline pill an agent instruction is written out of — a mention, a stage,
- * a schedule. Used in the composer line and in every suggested action beneath
- * it, so the two always read as the same sentence grammar.
- */
 export function Chip({
 	className,
 	children,

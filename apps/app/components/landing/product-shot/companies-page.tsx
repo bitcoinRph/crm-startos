@@ -27,10 +27,6 @@ export function CompaniesPage() {
 	);
 }
 
-/**
- * What the list looks like on a phone: no columns, no facet bar — the name and
- * the domain, which is all a narrow row has space to say.
- */
 export function CompaniesList() {
 	return (
 		<div className="flex min-h-0 min-w-0 grow flex-col gap-3 p-4">
