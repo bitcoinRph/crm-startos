@@ -22,7 +22,12 @@
 				"app/**/{page,layout,route,error,not-found,loading,template,default}.{ts,tsx}",
 				"test/**/*.spec.{ts,tsx}"
 			],
-			"project": ["**/*.{ts,tsx}"]
+			"project": ["**/*.{ts,tsx,css}"],
+			"ignoreDependencies": [
+				"server-only",
+				"tailwindcss",
+				"@tailwindcss/postcss"
+			]
 		},
 		"packages/*": {
 			"entry": ["src/*.ts"],
@@ -30,12 +35,20 @@
 		},
 		"packages/db": {
 			"entry": ["src/*.ts"],
-			"project": ["src/**/*.ts"]
+			"project": ["src/**/*.ts", "prisma/**/*.prisma"],
+			"ignoreDependencies": ["@prisma/client"]
 		},
 		"packages/ui": {
 			"entry": ["src/components/**/*.tsx", "src/lib/*.ts", "src/hooks/*.ts"],
-			"project": ["src/**/*.{ts,tsx}"]
+			"project": ["src/**/*.{ts,tsx,css}"]
+		},
+		"packages/typescript-config": {
+			"ignoreUnresolved": ["next"]
 		}
 	},
-	"ignore": ["**/.eve/**", "**/.scratch/**", "**/generated/**"]
+	"ignoreExportsUsedInFile": true,
+	"ignore": ["tools/oxlint/anti-slop/**"],
+	"ignoreIssues": {
+		"apps/api/src/activities/activities.contracts.ts": ["duplicates"]
+	}
 }

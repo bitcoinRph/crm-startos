@@ -12,8 +12,6 @@ export const catalogModelOutput = z.object({
 	pricing: z.object({ input: z.number(), output: z.number() }).nullable(),
 });
 
-export type CatalogModel = z.infer<typeof catalogModelOutput>;
-
 export const agentModelOutput = z.object({
 	selectedId: z.string().nullable(),
 	effectiveId: z.string(),
@@ -48,8 +46,6 @@ export const setAgentModelInput = z.object({
 	modelId: z.string().trim().min(1).max(200).nullable(),
 });
 
-export type SetAgentModelInput = z.infer<typeof setAgentModelInput>;
-
 export const setResearchKeyInput = z.object({
 	apiKey: z
 		.string()
@@ -61,8 +57,6 @@ export const setResearchKeyInput = z.object({
 			"An API key has no spaces in it. Paste the whole key on its own.",
 		),
 });
-
-export type SetResearchKeyInput = z.infer<typeof setResearchKeyInput>;
 
 export const setArchiveRetentionDaysInput = z.object({
 	days: z
@@ -77,7 +71,3 @@ export const setArchiveRetentionDaysInput = z.object({
 			`Retention cannot be longer than ${MAX_ARCHIVE_RETENTION_DAYS} days.`,
 		),
 });
-
-export type SetArchiveRetentionDaysInput = z.infer<
-	typeof setArchiveRetentionDaysInput
->;
