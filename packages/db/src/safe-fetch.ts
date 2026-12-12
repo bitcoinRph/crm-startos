@@ -1,5 +1,6 @@
 import dns from "node:dns/promises";
 import net from "node:net";
+import { SAFE_FETCH } from "./safe-fetch-config";
 
 const MAX_REDIRECTS = 3;
 
@@ -17,11 +18,17 @@ export function isBlockedAddress(ip: string): boolean {
 			(marker === 0xffff || marker === 0)
 		) {
 			const high = groups[6] ?? 0;
-			return isBlockedIPv4(high >> 8, high & 0xff);
+			const low = groups[7] ?? 0;
+			return isBlockedIPv4(high >> 8, high & 0xff, low >> 8, low & 0xff);
 		}
 
 		const first = groups[0] ?? 0;
 		return (
+			(first === 0x64 &&
+				groups[1] === 0xff9b &&
+				groups.slice(2, 6).every((group) => group === 0)) ||
+			first === 0x2002 ||
+			(first === 0x2001 && groups[1] === 0) ||
 			(first & 0xfe00) === 0xfc00 ||
 			(first & 0xffc0) === 0xfe80 ||
 			(first & 0xff00) === 0xff00
@@ -29,14 +36,14 @@ export function isBlockedAddress(ip: string): boolean {
 	}
 
 	if (net.isIPv4(ip)) {
-		const [a = 0, b = 0] = ip.split(".").map(Number);
-		return isBlockedIPv4(a, b);
+		const [a = 0, b = 0, c = 0, d = 0] = ip.split(".").map(Number);
+		return isBlockedIPv4(a, b, c, d);
 	}
 
 	return true;
 }
 
-function isBlockedIPv4(a: number, b: number): boolean {
+function isBlockedIPv4(a: number, b: number, c: number, d: number): boolean {
 	return (
 		a === 0 ||
 		a === 10 ||
@@ -44,6 +51,7 @@ function isBlockedIPv4(a: number, b: number): boolean {
 		(a === 169 && b === 254) ||
 		(a === 172 && b >= 16 && b <= 31) ||
 		(a === 192 && b === 168) ||
+		(a === 192 && b === 0 && c === 0 && d !== 9 && d !== 10) ||
 		(a === 100 && b >= 64 && b <= 127) ||
 		(a === 198 && (b === 18 || b === 19)) ||
 		a >= 224
@@ -92,9 +100,17 @@ export const safeFetchTransport = {
 	fetch: (url: URL, init: PinnedFetchInit) => fetch(url, init),
 };
 
+export function retryableTransportError(error: Error): boolean {
+	if (!("code" in error)) return false;
+	return SAFE_FETCH.retryableTransportErrors.some(
+		(code) => code === error.code,
+	);
+}
+
 async function resolvePublicAddresses(
 	hostname: string,
 	timeoutMs: number,
+	throwOnError = false,
 ): Promise<string[] | null> {
 	const literal = hostname.replace(/^\[|\]$/g, "");
 	if (net.isIP(literal)) return isBlockedAddress(literal) ? null : [literal];
@@ -111,11 +127,12 @@ async function resolvePublicAddresses(
 			}),
 		]);
 
-		return addresses.length > 0 &&
-			addresses.every((address) => !isBlockedAddress(address.address))
+		if (!addresses.length) throw new Error(`${hostname} has no addresses`);
+		return addresses.every((address) => !isBlockedAddress(address.address))
 			? addresses.map((address) => address.address)
 			: null;
-	} catch {
+	} catch (error) {
+		if (throwOnError) throw error;
 		return null;
 	} finally {
 		clearTimeout(timer);
@@ -148,10 +165,20 @@ export async function safeFetch(
 		method = "GET",
 		timeoutMs = DEFAULT_TIMEOUT_MS,
 		headers,
+		targetPolicy,
+		addressPolicy,
+		redirect = "follow",
+		throwOnError = false,
+		signal: callerSignal,
 	}: {
 		method?: "GET" | "HEAD";
 		timeoutMs?: number;
 		headers?: Record<string, string>;
+		targetPolicy?: (target: URL) => boolean;
+		addressPolicy?: (address: string) => boolean;
+		redirect?: "follow" | "manual";
+		throwOnError?: boolean;
+		signal?: AbortSignal;
 	} = {},
 ): Promise<{ response: Response; url: URL } | null> {
 	let target: URL;
@@ -162,15 +189,28 @@ export async function safeFetch(
 	}
 
 	for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+		if (callerSignal?.aborted) return null;
+		if (targetPolicy && !targetPolicy(new URL(target))) return null;
 		if (target.protocol !== "https:" && target.protocol !== "http:")
 			return null;
-		const addresses = await resolvePublicAddresses(target.hostname, timeoutMs);
+		const addresses = await resolvePublicAddresses(
+			target.hostname,
+			timeoutMs,
+			throwOnError,
+		);
 		if (!addresses) return null;
+		if (callerSignal?.aborted) return null;
+		if (addressPolicy && !addresses.every(addressPolicy)) return null;
 
 		const isLiteral = net.isIP(target.hostname.replace(/^\[|\]$/g, "")) !== 0;
-		const signal = AbortSignal.timeout(timeoutMs);
+		const timeout = AbortSignal.timeout(timeoutMs);
+		const signal = callerSignal
+			? AbortSignal.any([callerSignal, timeout])
+			: timeout;
 		let response: Response | null = null;
+		let lastError: unknown;
 		for (const address of isLiteral ? [null] : addresses) {
+			if (signal.aborted) return null;
 			const pinned = address ? pinTo(target, address) : null;
 			try {
 				response = await safeFetchTransport.fetch(pinned?.url ?? target, {
@@ -185,12 +225,27 @@ export async function safeFetch(
 					},
 				});
 				break;
-			} catch {}
+			} catch (error) {
+				if (
+					throwOnError &&
+					(!(error instanceof Error) || !retryableTransportError(error))
+				)
+					throw error;
+				lastError = error;
+			}
 		}
-		if (!response) return null;
+		if (!response) {
+			if (throwOnError) throw lastError;
+			return null;
+		}
 
 		const location = response.headers.get("location");
-		if (response.status >= 300 && response.status < 400 && location) {
+		if (
+			redirect === "follow" &&
+			response.status >= 300 &&
+			response.status < 400 &&
+			location
+		) {
 			await response.body?.cancel();
 			try {
 				target = new URL(location, target);

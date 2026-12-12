@@ -11,12 +11,14 @@
 		"./agent-manifest": "./src/agent-manifest.ts",
 		"./builder-question": "./src/builder-question.ts",
 		"./codex": "./src/codex.ts",
+		"./company-research": "./src/company-research.ts",
 		"./enrichment-queue": "./src/enrichment-queue.ts",
 		"./eve-stream": "./src/eve-stream.ts",
 		"./eve-tool": "./src/eve-tool.ts",
 		"./field-backfill": "./src/field-backfill.ts",
 		"./field-templates": "./src/field-templates.ts",
 		"./sales": "./src/sales.ts",
+		"./site-observations": "./src/site-observations.ts",
 		"./saved-view": "./src/saved-view.ts"
 	},
 	"scripts": {

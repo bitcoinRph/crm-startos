@@ -1,0 +1,14 @@
+{
+	"success": true,
+	"results": [
+		{
+			"success": true,
+			"url": "raw:<html><head><title>CRM synthetic inline fixture</title></head><body><h1>CRM-LOCAL-ONLY-20261204</h1></body></html>",
+			"html": "<html><head><title>CRM synthetic inline fixture</title></head><body><h1>CRM-LOCAL-ONLY-20261204</h1></body></html>",
+			"cleaned_html": "<html>\n<head><title>CRM synthetic inline fixture</title></head>\n<body><h1>CRM-LOCAL-ONLY-20261204</h1></body>\n</html>",
+			"status_code": 200,
+			"redirected_url": null,
+			"error_message": ""
+		}
+	]
+}

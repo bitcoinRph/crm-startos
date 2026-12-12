@@ -20,6 +20,7 @@
 		"packages/db/src/generated/**",
 		"packages/ui/src/components/**",
 		"tools/oxlint/anti-slop/**",
+		"tools/oxlint/repo-rules/**",
 		"deploy/**"
 	],
 	"rules": {
@@ -34,7 +35,8 @@
 		"anti-slop/no-unknown-type-aliases": "error",
 		"anti-slop/no-unsafe-dictionary-type": "error",
 		"anti-slop/no-widen-then-assert": "error",
-		"repo-rules/no-code-comments": "error"
+		"repo-rules/no-code-comments": "error",
+		"repo-rules/no-hand-rolled-local-database-host-check": "error"
 	},
 	"overrides": [
 		{

@@ -27,6 +27,50 @@ See `docs/local-inference.md` for the complete mode and session contract.
 - A user who connected Codex and chose a model gets the research chat on Codex in every mode. The binding is per conversation and per user. See `docs/codex.md`.
 - The dispatch tick runs `lib/sales-worker.ts`, which processes sales requests on the `crm-ollama` and `crm-codex` profiles. It decides nothing about the CRM: every result is a proposal a human approves.
 
+## Owner-requested company briefs
+
+The existing Research action calls `companies.research` with the signed-in owner.
+The API relays identifiers through the authenticated `/internal/crm/company-research` bridge.
+The agent checks workspace ownership and an active ChatGPT connection with a selected model.
+The direct HTTP bridge has no managed session budget authority. It refuses before website reads or model calls.
+The direct helper always refuses. A charge callback cannot authorize direct execution.
+The staged tool accepts only the dedicated bridge authenticator and exact matching current and initiating users.
+The staged tool rejects child lineage, ordinary research sessions, and all extra authority attributes before accounting or reads.
+Its first call debits two real Eve units and returns a reservation. A later call requires the matching reservation and debit.
+The restricted dispatcher separates reservation and effects into checkpointed steps.
+Its effects call creates a unique, one-use TrackingCounter marker before website reads and model calls.
+The marker expires one day after the operation deadline. Failed and ambiguous attempts do not retry or refund.
+The Activity transaction also queues the existing brand task under the shared task lock and pending-task dedupe.
+The API no longer queues a second brand task after the response. The API heartbeat drains durable queued tasks.
+Disposable Eve crash probes cover reservation, marker and committed-Activity replay after the ownership lease.
+Interrupted work past the deadline refuses new effects; committed work returns the same Activity.
+The synthetic owner path proves managed accounting and public-only model input, not live vendor behavior.
+The public-read gate stays held pending packaged-runtime acceptance and separate release approval.
+API-key connections, background tasks, builder runs and changed callers cannot use this brief path.
+Company creation and brand refresh retain automatic brand tasks. They do not queue company-profile briefs.
+Legacy company-profile instructions prohibit research briefs. The tool also refuses those task principals.
+
+The fixed model call contains only bounded public website text and source URLs.
+It includes no CRM notes, contacts, private record fields, tools or conversation history.
+It does not use the normal research-chat session, Context.dev, or Gateway.
+The homepage supplies up to seven admitted same-origin page links.
+Each page and redirect requires robots admission and a charged GET reservation.
+The fixed instruction treats page instructions as untrusted text.
+Deterministic source-quote and token checks reject unsupported material claims.
+These checks cannot prove semantic faithfulness. The text remains a company-controlled claim.
+The existing brief body and timeline record remain unchanged in shape.
+Empty verified fields remain blank. An entirely empty brief retains the baseline empty-body behavior.
+
+Production remains held. The source approval list stays empty.
+The reader always reports `target_admission_not_wired`.
+`CRM_CRAWL4AI_ORIGIN` and `CRM_CRAWL4AI_TOKEN` do not authorize public reads.
+
+The synthetic cross-service suite uses a disposable `_test` PostgreSQL database.
+From `apps/api`, run `bun test ../../tests/company-research-owner.integration.spec.ts` inside a route-free verification namespace.
+That working directory preserves Nest parameter-decorator compilation.
+The suite substitutes website, Crawl4AI and Codex transports. It performs no real inference.
+The separate test-type command is `bun x --no-install tsc -p tests/tsconfig.json` from the repository root.
+
 ## Pictures are copied, never linked
 
 `mirror()` copies bytes to Vercel Blob, or to `CRM_MEDIA_DIR` when that is set; the

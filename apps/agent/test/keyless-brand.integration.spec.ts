@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+} from "bun:test";
 import { db, EnrichmentStatus } from "@crm/db";
 import { readContextDevKey, writeContextDevKey } from "@crm/db/settings";
 import { runBrand } from "../agent/lib/brand";
@@ -6,8 +14,16 @@ import { settle } from "../agent/lib/enrichment";
 
 const created: string[] = [];
 const tasks: string[] = [];
+let savedProvider: string | undefined;
+
+beforeEach(() => {
+	savedProvider = process.env.CRM_BRAND_PROVIDER;
+	delete process.env.CRM_BRAND_PROVIDER;
+});
 
 afterEach(async () => {
+	if (savedProvider === undefined) delete process.env.CRM_BRAND_PROVIDER;
+	else process.env.CRM_BRAND_PROVIDER = savedProvider;
 	if (tasks.length > 0) {
 		await db.agentTask.deleteMany({ where: { id: { in: tasks.splice(0) } } });
 	}

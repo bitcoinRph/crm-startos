@@ -2,6 +2,10 @@ import { timingSafeEqual } from "node:crypto";
 import { EnrichmentStatus, Prisma } from "@crm/db";
 import { MAX_ATTEMPTS } from "@crm/db/agent-tasks";
 import { schemas } from "@crm/validation";
+import {
+	companyResearchRequest,
+	companyResearchResult,
+} from "@crm/validation/company-research";
 import { eveTurnFailure } from "@crm/validation/eve-stream";
 import { defineChannel, GET, POST } from "eve/channels";
 import { z } from "zod";
@@ -15,6 +19,7 @@ import {
 	modelsRoute,
 	statusRoute,
 } from "../lib/codex/routes";
+import { runCompanyResearchSession } from "../lib/company-research-session";
 import { verifyKey } from "../lib/context-dev";
 import {
 	builderIdFromToken,
@@ -111,6 +116,25 @@ export async function closeTask(
 
 export default defineChannel({
 	routes: [
+		POST("/internal/crm/company-research", async (request, { send }) => {
+			if (!authorised(request))
+				return new Response("Unauthorized", { status: 401 });
+			const parsed = companyResearchRequest.safeParse(
+				await request.json().catch(() => null),
+			);
+			if (!parsed.success)
+				return new Response("Invalid research request", { status: 422 });
+			return Response.json(
+				companyResearchResult.parse(
+					await runCompanyResearchSession(
+						parsed.data.companyId,
+						parsed.data.userId,
+						send,
+						request.signal,
+					),
+				),
+			);
+		}),
 		GET("/internal/crm/dispatch-health", async (request) => {
 			if (!authorised(request)) {
 				return new Response("Unauthorized", { status: 401 });

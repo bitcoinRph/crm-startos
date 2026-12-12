@@ -9,6 +9,12 @@ export const getSession = cache(
 		auth.api.getSession({ headers: await headers() }),
 );
 
+export const getBrowserSession = cache(async (): Promise<Session | null> => {
+	const cookie = (await headers()).get("cookie");
+	if (!cookie) return null;
+	return auth.api.getSession({ headers: new Headers({ cookie }) });
+});
+
 export async function requireSession(): Promise<Session> {
 	const session = await getSession();
 

@@ -580,7 +580,7 @@ export class CompaniesService {
 		return { id, queued };
 	}
 
-	async research(id: string, actingUserId: string) {
+	async research(id: string, actingUserId: string, signal?: AbortSignal) {
 		const company = await this.db.company.findUnique({
 			where: { id },
 			select: { id: true, domain: true },
@@ -596,12 +596,13 @@ export class CompaniesService {
 			);
 		}
 
-		const queued = await this.agent.companyRequested(
+		const result = await this.agent.companyResearchRequested(
 			id,
-			`Briefing requested by a rep (${actingUserId})`,
+			actingUserId,
+			signal,
 		);
-
-		return { ok: true as const, queued };
+		if (!result.written) throw new BadRequestException(result.reason);
+		return { ok: true as const, queued: true };
 	}
 
 	async setPrimaryContact(companyId: string, contactId: string | null) {

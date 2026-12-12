@@ -1,0 +1,80 @@
+[
+	{
+		"case": "object",
+		"html": "<script type=\"application/ld+json\">{\"@type\":\"Organization\",\"url\":\"https://example.com\",\"name\":\"Example & Company\",\"description\":\" Site\\n description \",\"logo\":\"/logo.svg\",\"telephone\":\"+1 402 555 0100\",\"email\":\"info@example.com\",\"sameAs\":[\"https://linkedin.com/company/example\",\"https://x.com/example\",\"https://github.com/example\"],\"address\":{\"addressLocality\":\"Omaha\",\"addressRegion\":\"NE\",\"addressCountry\":\"US\"}}</script>",
+		"fields": {
+			"name": "Example & Company",
+			"description": "Site description",
+			"logoUrl": "https://example.com/logo.svg",
+			"phone": "+1 402 555 0100",
+			"email": "info@example.com",
+			"linkedinUrl": "https://linkedin.com/company/example",
+			"twitterUrl": "https://x.com/example",
+			"githubUrl": "https://github.com/example",
+			"city": "Omaha",
+			"stateCode": "NE",
+			"country": "United States",
+			"countryCode": "US"
+		},
+		"conflicts": []
+	},
+	{
+		"case": "array",
+		"html": "<script type=\"application/ld+json\">[{\"@type\":\"Organization\",\"url\":\"https://other.example\",\"name\":\"Other\"},{\"@type\":[\"Thing\",\"Organization\"],\"@id\":\"https://www.example.com/#org\",\"name\":\"Bound array\"}]</script>",
+		"fields": { "name": "Bound array" },
+		"conflicts": []
+	},
+	{
+		"case": "graph and local business",
+		"html": "<script type=\"application/ld+json\">{\"@graph\":[{\"@type\":\"WebSite\",\"url\":\"https://example.com\",\"name\":\"Not a company\"},{\"@graph\":[{\"@type\":\"LocalBusiness\",\"@id\":\"https://example.com/#company\",\"name\":\"Graph company\"}]}]}</script>",
+		"fields": { "name": "Graph company" },
+		"conflicts": []
+	},
+	{
+		"case": "nested image and country name",
+		"html": "<script type=\"application/ld+json\">{\"@type\":\"Corporation\",\"url\":\"https://example.com\",\"logo\":{\"@type\":\"ImageObject\",\"contentUrl\":\"https://cdn.example/logo.png\"},\"address\":{\"addressLocality\":\"Lincoln\",\"addressRegion\":\"Nebraska\",\"addressCountry\":{\"name\":\"United States\"}}}</script>",
+		"fields": {
+			"logoUrl": "https://cdn.example/logo.png",
+			"city": "Lincoln",
+			"country": "United States",
+			"countryCode": "US"
+		},
+		"conflicts": []
+	},
+	{
+		"case": "string address is not guessed",
+		"html": "<script type=\"application/ld+json\">{\"@type\":\"Organization\",\"url\":\"https://example.com\",\"name\":\"String address\",\"address\":\"123 Main St, Omaha NE, US\"}</script>",
+		"fields": { "name": "String address" },
+		"conflicts": []
+	},
+	{
+		"case": "malformed block does not hide a valid block",
+		"html": "<script type=\"application/ld+json\">{bad</script><script type=\"application/ld+json\">{\"@type\":\"Organization\",\"url\":\"https://example.com\",\"name\":\"After malformed\"}</script>",
+		"fields": { "name": "After malformed" },
+		"conflicts": []
+	},
+	{
+		"case": "multiple bound nodes keep agreement and drop conflict",
+		"html": "<script type=\"application/ld+json\">[{\"@type\":\"Organization\",\"url\":\"https://example.com\",\"name\":\"Same Company\",\"description\":\"First description\"},{\"@type\":\"Organization\",\"url\":\"https://example.com/about\",\"name\":\"Same Company\",\"description\":\"Second description\"}]</script>",
+		"fields": { "name": "Same Company" },
+		"conflicts": ["description"]
+	},
+	{
+		"case": "unbound nodes and nonorganizations are ignored",
+		"html": "<script type=\"application/ld+json\">[{\"@type\":\"Organization\",\"name\":\"Unbound\"},{\"@type\":\"Person\",\"url\":\"https://example.com\",\"name\":\"Person\"},{\"@type\":\"Organization\",\"url\":\"https://example.com.evil.example\",\"name\":\"Wrong host\"}]</script>",
+		"fields": {},
+		"conflicts": []
+	},
+	{
+		"case": "multiple addresses do not become a headquarters guess",
+		"html": "<script type=\"application/ld+json\">{\"@type\":\"Organization\",\"url\":\"https://example.com\",\"name\":\"Branches\",\"address\":[{\"addressLocality\":\"Omaha\"},{\"addressLocality\":\"Lincoln\"}]}</script>",
+		"fields": { "name": "Branches" },
+		"conflicts": []
+	},
+	{
+		"case": "no JSON-LD uses no free text or share image",
+		"html": "<title>Not the company name</title><meta property=\"og:image\" content=\"https://example.com/card.png\"><body><h1>Not extracted</h1><script>throw new Error('Never execute')</script></body>",
+		"fields": {},
+		"conflicts": []
+	}
+]
