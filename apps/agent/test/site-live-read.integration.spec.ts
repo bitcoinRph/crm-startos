@@ -125,7 +125,7 @@ describe("default build live-read interlock through runBrand", () => {
 		const approval = "private-owner-record-do-not-log";
 		process.env.CRM_SITE_LIVE_APPROVAL = approval;
 		const lines: string[] = [];
-		const log = spyOn(console, "log").mockImplementation((message) => {
+		const log = spyOn(console, "error").mockImplementation((message) => {
 			lines.push(String(message));
 		});
 		try {
