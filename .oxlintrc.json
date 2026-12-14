@@ -46,7 +46,6 @@
 				"**/*.spec.ts",
 				"**/*.spec.tsx",
 				"**/*.eval.ts",
-				"packages/db/peek.ts",
 				"packages/db/prisma/seed.ts",
 				"packages/db/src/client.ts"
 			],
