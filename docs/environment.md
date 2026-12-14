@@ -125,6 +125,8 @@ single place that knows what is set.
 | `GITHUB_TOKEN` | Raises the GitHub rate limit from 60/hour |
 | `BLOB_READ_WRITE_TOKEN` | Mirrors logos and photos into Blob |
 | `CRM_MEDIA_DIR` | Absolute directory that keeps those pictures on the server's own disk; the app serves them at `/media/<name>`. Wins over Blob when both are set |
+| `CRM_BRAND_PROVIDER` | Company brand provider: exactly `CONTEXT_DEV` or `SITE`. Unset keeps Context.dev. `SITE` has no reader and no fallback. |
+| `CRM_SITE_LIVE_APPROVAL` | Owner approval record for a future live site reader. Unset by default. No value enables live reads in this build. |
 | `CRM_INFERENCE_MODE` | Explicit `LOCAL` or `LEGACY_GATEWAY` selection |
 | `CRM_LOCAL_INFERENCE_ALLOWED_HOSTS` | Comma-separated non-loopback hosts allowed in local mode |
 | `CRM_LOCAL_INFERENCE_JSON` | Operator-managed local profile; see `local-inference.md` |
@@ -148,15 +150,64 @@ The API and browser do not accept mode or endpoint changes.
 An empty mode disables inference.
 See `docs/local-inference.md`.
 
+### Company brand provider
+
+`CRM_BRAND_PROVIDER` configures the agent process only.
+Unset selects Context.dev and preserves its existing key and blank-field behavior.
+The only accepted values are exactly `CONTEXT_DEV` and `SITE`.
+Empty, lowercase, whitespace-padded, and other values select no provider.
+An invalid value produces a clear boot diagnostic without logging the value.
+Startup does not throw.
+
+`SITE` has no implemented reader.
+It makes no brand network calls and never falls back to Context.dev.
+Its brand tasks leave new companies `PENDING` without charging the research budget.
+The capability list reports the unavailable site reader and its reason.
+This setting controls brand enrichment only. Context.dev person lookup remains separate.
+`research_company` uses only the signed-in owner's active ChatGPT Codex connection and selected model.
+It sends bounded public website text, without CRM notes, contacts, names or record identifiers.
+It never falls back to Context.dev or Gateway.
+
+The variable is documented in `.env.example` and root `turbo.json` `globalPassThroughEnv`.
+The API does not read it, so `env.validation.ts` does not declare it.
+`CRM_CRAWL4AI_ORIGIN` and `CRM_CRAWL4AI_TOKEN` configure the optional official Crawl4AI raw-document processor.
+The origin accepts HTTP loopback only. These variables configure only the agent.
+Root Turbo passes both values without using them as cache keys.
+No value enables public reads. Source approvals remain empty and `target_admission_not_wired` remains unconditional.
+
+`CRM_SITE_LIVE_APPROVAL` names an owner-approved decision record. Leave it unset.
+The source approval list in `SITE_LIVE_READ` is frozen and empty.
+The target guard is unavailable. Every non-fake reader remains blocked with any approval value.
+No environment value selects a fake reader.
+An injected fake requires an active Bun test and `NODE_ENV=test`.
+Production refuses injected fakes. Setting `NODE_ENV=test` outside the test runner also refuses them.
+
+`siteReaderAccess` checks access before every reader call.
+Its readiness result names missing conditions with fixed identifiers and never includes configuration values.
+The boot capability line names the missing reader, source entry, and target guard.
+The public `SITE` selector remains unavailable. Company rows remain unchanged and `PENDING` after refusal.
+
+The pure diagnostic function checks future source entries without authorizing requests.
+It checks provider, reader kind, source record, exact approval-record equality, and guard self-check status.
+Browser entries also require a version and a lowercase SHA-256 evidence fingerprint.
+A missing health version or version drift refuses the browser policy check.
+The fingerprint identifies reviewed evidence. It does not verify the installed image or operator checks.
+Target-guard implementation and live health transport remain separate work. This build supplies neither control.
+No test populates the shipped source approval list.
+
+The approval variable uses root `turbo.json` `globalPassThroughEnv`, never a cache key.
+The API does not read it.
+
 ### The Context key is optional
 
 **`CONTEXT_DEV_API_KEY` is not a variable here and must not become one.** The key lives
 in `AppSetting` and changes on Settings → General. Research is optional.
 Workspace onboarding opens the CRM without a Context key.
 
-- **It buys two places to look, not one.** Company brand data by domain, and a person
-  read back from a LinkedIn URL already on their record. Both capabilities in
-  `agent/lib/capabilities.ts` turn on and off with this one key.
+- **The stored key serves separate jobs.** Brand enrichment by domain uses it only
+  when the brand provider is `CONTEXT_DEV`. Person lookup uses it for a LinkedIn
+  URL already on the record. Employer-site portraits retain the Context.dev source.
+  Company research no longer uses this key.
 - No research-key gate blocks ordinary CRM access. Local inference does not supply external research sources.
 - **Nothing is lost while waiting.** A keyless `brand` task settles `SKIPPED` *before*
   anything marks the row `RUNNING`, and `settle` only overwrites `RUNNING` — so the

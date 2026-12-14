@@ -13,11 +13,6 @@ const QUESTIONS = [
 
 const PLACEHOLDER = "What do they sell?";
 
-/**
- * The one card a reader can actually drive: picking a question loads it into
- * the composer. It goes no further on purpose — the answer needs a record, and
- * the homepage does not send anybody to a sign-in form to see one.
- */
 export function AskCard() {
 	const [asked, setAsked] = useState<string | null>(null);
 

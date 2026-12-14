@@ -20,3 +20,7 @@ test("turbo passes the inference variables through its strict environment", () =
 	])
 		expect(turbo.globalPassThroughEnv).toContain(key);
 });
+
+test("turbo passes the brand provider through its strict environment", () => {
+	expect(turbo.globalPassThroughEnv).toContain("CRM_BRAND_PROVIDER");
+});

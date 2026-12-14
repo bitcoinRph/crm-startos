@@ -1,5 +1,10 @@
 import { defineDynamic, defineInstructions } from "eve/instructions";
 import { z } from "zod";
+import {
+	companyResearchCompanyId,
+	companyResearchOwner,
+} from "../lib/company-research-authority";
+import { isCompanyResearchSession } from "../lib/company-research-dispatcher";
 import { focusOn, setBudget } from "../lib/focus";
 import { sessionPreamble } from "../lib/preamble";
 import { RESEARCH_INSTRUCTIONS } from "../lib/research-instructions";
@@ -17,6 +22,21 @@ const attributeNumber = z
 export default defineDynamic({
 	events: {
 		"session.started": async (_event, ctx) => {
+			if (isCompanyResearchSession(ctx)) {
+				const companyId = companyResearchCompanyId(ctx);
+				if (companyId && companyResearchOwner(ctx, companyId)) {
+					setBudget(2);
+					focusOn({
+						companyId,
+						sessionId: ctx.session.id,
+						taskKind: "company-research",
+					});
+				}
+				return defineInstructions({
+					markdown:
+						"Run only the fixed owner company research operation. Do not read CRM history or delegate.",
+				});
+			}
 			const purpose = purposeOf(ctx);
 			if (purpose === "builder") {
 				return builderInstructions(ctx);

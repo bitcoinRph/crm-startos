@@ -1,6 +1,6 @@
 FROM node:24.21.0-bookworm-slim
 
-COPY --from=oven/bun:1.3.12 /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=oven/bun:1.4.5 /usr/local/bin/bun /usr/local/bin/bun
 RUN ln -s /usr/local/bin/bun /usr/local/bin/bunx \
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates openssl \
