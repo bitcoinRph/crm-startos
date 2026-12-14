@@ -42,12 +42,9 @@
 		{
 			"files": [
 				"**/scripts/**",
-				"**/test/**",
-				"**/tests/**",
 				"**/evals/**",
-				"**/*.spec.ts",
-				"**/*.spec.tsx",
 				"**/*.eval.ts",
+				"apps/agent/test/e2e/**",
 				"packages/db/peek.ts",
 				"packages/db/prisma/seed.ts",
 				"packages/db/src/client.ts"

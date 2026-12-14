@@ -121,7 +121,6 @@ try{const result=resource==='robots'?await inspectSiteRobots(new URL('https://bu
 				`budget fixture parent: ${child.stderr}\n${child.stdout}`,
 			);
 		const observed = observation.parse(JSON.parse(child.stdout));
-		console.log(JSON.stringify({ mode, resource, ...observed }));
 		return observed;
 	} finally {
 		rmSync(directory, { recursive: true, force: true });

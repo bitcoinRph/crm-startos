@@ -105,7 +105,6 @@ try {const result=await inspectSiteRobots(new URL('https://s3-fixture.example.co
 		if (run.status !== 0)
 			throw new Error(`native fixture parent: ${run.stderr}`);
 		const observed = JSON.parse(run.stdout);
-		console.log(JSON.stringify(observed));
 		return observed;
 	} finally {
 		rmSync(directory, { recursive: true, force: true });

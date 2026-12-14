@@ -98,7 +98,6 @@ try {
 		});
 		expect(child.status).toBe(0);
 		const observed = JSON.parse(child.stdout);
-		console.log(JSON.stringify({ mode, ...observed }));
 		expect(observed.node).toBe("24.21.0");
 		expect(observed.bun).toBe("undefined");
 		for (const attempt of observed.attempts) {
