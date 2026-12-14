@@ -15,7 +15,8 @@
 				"evals/**/*.eval.ts",
 				"test/**/*.spec.ts"
 			],
-			"project": ["agent/**/*.ts", "scripts/**/*.ts"]
+			"project": ["agent/**/*.ts", "scripts/**/*.ts"],
+			"ignoreBinaries": ["openssl"]
 		},
 		"apps/app": {
 			"entry": [

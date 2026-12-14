@@ -2617,6 +2617,7 @@ describe("record change ledger", () => {
 				});
 			}),
 		);
+		await db.$executeRaw`UPDATE "recordChange" SET "createdAt" = date_trunc('second', "createdAt") WHERE "recordId" = ${contactId}`;
 		const [second, first, raw] = await contactHistory();
 		expect(raw).toMatchObject({
 			after: { phone: "+1 555 0101" },

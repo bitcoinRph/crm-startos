@@ -182,7 +182,7 @@ export class RecordChangesService {
 		}
 		const rows = await this.db.recordChange.findMany({
 			where,
-			orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+			orderBy: [{ createdAt: "desc" }, { sequence: "desc" }],
 			take: input.limit,
 		});
 		const fields = await this.fieldTargets(rows);

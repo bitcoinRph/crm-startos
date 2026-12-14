@@ -4,6 +4,10 @@ import { CRM_EVENT_CATALOG, type CrmEventType } from "@crm/db/crm-events";
 import { RECORD_ID_COLUMNS } from "@crm/db/fields";
 import { lockIdempotencyKey } from "@crm/db/idempotency";
 import { BRAND } from "@crm/env/brand";
+import {
+	companyResearchRequest,
+	companyResearchResult,
+} from "@crm/validation/company-research";
 import { fieldBackfillPayload } from "@crm/validation/field-backfill";
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectDatabase } from "../database/database.constants";
@@ -62,18 +66,10 @@ export class AgentTriggerService {
 			priority: PRIORITY.brand,
 			budget: 2,
 		});
-
-		await this.enqueue({
-			companyId,
-			kind: "company-profile",
-			reason,
-			priority: PRIORITY.companyProfile,
-			budget: 4,
-		});
 	}
 
 	async companyRequested(companyId: string, reason: string): Promise<boolean> {
-		const brand = await this.enqueue(
+		return this.enqueue(
 			{
 				companyId,
 				kind: "brand",
@@ -83,19 +79,51 @@ export class AgentTriggerService {
 			},
 			true,
 		);
+	}
 
-		const profile = await this.enqueue(
-			{
-				companyId,
-				kind: "company-profile",
-				reason,
-				priority: PRIORITY.requested,
-				budget: 8,
-			},
-			true,
-		);
-
-		return brand || profile;
+	async companyResearchRequested(
+		companyId: string,
+		userId: string,
+		signal?: AbortSignal,
+	) {
+		const agent = bridge();
+		if (!agent)
+			return {
+				written: false as const,
+				reason: "The agent bridge is not configured.",
+			};
+		try {
+			const response = await fetch(
+				agent.url("/internal/crm/company-research"),
+				{
+					method: "POST",
+					headers: {
+						authorization: `Bearer ${agent.secret}`,
+						"content-type": "application/json",
+					},
+					body: JSON.stringify(
+						companyResearchRequest.parse({ companyId, userId }),
+					),
+					signal: AbortSignal.any([
+						AbortSignal.timeout(AGENT_DISPATCH.research.timeoutMs),
+						...(signal ? [signal] : []),
+					]),
+					redirect: "error",
+				},
+			);
+			if (!response.ok)
+				return {
+					written: false as const,
+					reason: "The agent refused company research.",
+				};
+			return companyResearchResult.parse(await response.json());
+		} catch {
+			return {
+				written: false as const,
+				reason:
+					"The agent did not complete company research. Check the timeline before retrying.",
+			};
+		}
 	}
 
 	async workspaceChanged(website: string, reason: string): Promise<void> {

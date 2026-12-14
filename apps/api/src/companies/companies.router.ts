@@ -1,8 +1,10 @@
-import { Inject } from "@nestjs/common";
+import { ForbiddenException, Inject } from "@nestjs/common";
 import {
 	Ctx,
 	Input,
 	Mutation,
+	Options,
+	type ProcedureOptions,
 	Query,
 	Router,
 	UseMiddlewares,
@@ -11,6 +13,7 @@ import type { z } from "zod";
 import { AgentAccessService } from "../agent/agent-access.service";
 import type { AuthedTrpcContext } from "../trpc/context.types";
 import { AuthMiddleware } from "../trpc/middlewares/auth.middleware";
+import { SessionOnlyMiddleware } from "../trpc/middlewares/session-only.middleware";
 import { restMeta } from "../trpc/openapi";
 import {
 	companyArchiveResultOutput,
@@ -174,8 +177,17 @@ export class CompaniesRouter {
 		output: companyResearchOutput,
 		meta: restMeta("POST", "/companies/{id}/research", ["Companies"]),
 	})
-	async research(@Ctx() ctx: AuthedTrpcContext, @Input("id") id: string) {
-		return this.companies.research(id, ctx.user.id);
+	@UseMiddlewares(SessionOnlyMiddleware)
+	async research(
+		@Ctx() ctx: AuthedTrpcContext,
+		@Input("id") id: string,
+		@Options() options?: Pick<ProcedureOptions, "signal">,
+	) {
+		if ((await this.access.assertMember(ctx.user.id)) !== "owner")
+			throw new ForbiddenException(
+				"Only a signed-in owner can start company research.",
+			);
+		return this.companies.research(id, ctx.user.id, options?.signal);
 	}
 
 	@Mutation({

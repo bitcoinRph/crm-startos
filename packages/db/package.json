@@ -21,6 +21,7 @@
 		"./images": "./src/images.ts",
 		"./idempotency": "./src/idempotency.ts",
 		"./json": "./src/json.ts",
+		"./local-database": "./src/local-database.ts",
 		"./media": "./src/media.ts",
 		"./safe-fetch": "./src/safe-fetch.ts",
 		"./sales": "./src/sales.ts",

@@ -18,6 +18,7 @@ export function apiKeyRateLimited(): TRPCError {
 }
 
 export const HUMAN_ONLY_PROCEDURE = {
+	companyResearch: "companies.research",
 	agentRunApproval: "agents.decideRunApproval",
 	recordChangeRevert: "recordChanges.revert",
 	recordChangeForget: "recordChanges.forget",
@@ -53,6 +54,7 @@ export function authorizeApiKeyProcedure(
 	if (path.startsWith("apiKeys.")) return "deny";
 	if (path.startsWith("codex.")) return "deny";
 	if (PURGE_PROCEDURE.test(path)) return "deny";
+	if (path === HUMAN_ONLY_PROCEDURE.companyResearch) return "deny";
 	if (path === HUMAN_ONLY_PROCEDURE.agentRunApproval) return "deny";
 	if (path === HUMAN_ONLY_PROCEDURE.recordChangeRevert) return "deny";
 	if (path === HUMAN_ONLY_PROCEDURE.recordChangeForget) return "deny";
