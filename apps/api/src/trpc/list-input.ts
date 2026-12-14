@@ -64,8 +64,6 @@ export function countsByKey<
 	return counts;
 }
 
-export const FACET_ALL = "all";
-
 export const FACET_UNASSIGNED = "unassigned";
 
 export function splitSentinel(values: string[], sentinel: string) {
@@ -92,8 +90,6 @@ export function archivedFilter(archived: boolean) {
 }
 
 export const ACTIVITY_WINDOWS = ["7", "30", "90"] as const;
-
-export type ActivityWindow = (typeof ACTIVITY_WINDOWS)[number];
 
 const activityWindowSet: ReadonlySet<string> = new Set(ACTIVITY_WINDOWS);
 

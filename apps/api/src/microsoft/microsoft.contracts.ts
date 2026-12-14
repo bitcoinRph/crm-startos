@@ -7,10 +7,6 @@ export const setOutlookAutoCreateInput = z.object({
 	enabled: z.boolean(),
 });
 
-export type SetOutlookAutoCreateInput = z.infer<
-	typeof setOutlookAutoCreateInput
->;
-
 const microsoftSyncStatusOutput = z.enum(
 	Object.values(GoogleSyncStatus) as [GoogleSyncStatus, ...GoogleSyncStatus[]],
 );
