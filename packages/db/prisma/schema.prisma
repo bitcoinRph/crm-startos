@@ -1749,6 +1749,7 @@ model RecordChange {
   actorId     String?
   actorUserId String?
   createdAt   DateTime              @default(now())
+  sequence    BigInt                @default(autoincrement())
 
   @@index([entity, recordId, createdAt])
   @@index([actorKind, actorId, createdAt])
