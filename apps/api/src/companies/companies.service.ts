@@ -26,7 +26,7 @@ import { blankToNull, toCents } from "../crm/values";
 import { ConversionService } from "../currency/conversion.service";
 import { InjectDatabase } from "../database/database.constants";
 import { FieldsService } from "../fields/fields.service";
-import { everyTerm } from "../search/search-terms";
+import { everyTerm, foldTerms, type SearchTerm } from "../search/search-terms";
 import {
 	activityFacetCounts,
 	activityFilter,
@@ -84,8 +84,11 @@ export class CompaniesService {
 	) {}
 
 	async list(input: CompanyListInput): Promise<ListResult<CompanyRow>> {
-		const filterableFields = await this.fields.filterableFieldsFor("COMPANY");
-		const where = this.buildWhere(input, filterableFields);
+		const [filterableFields, terms] = await Promise.all([
+			this.fields.filterableFieldsFor("COMPANY"),
+			foldTerms(this.db, input.q),
+		]);
+		const where = this.buildWhere(input, terms, filterableFields);
 		const { skip, take } = paginate(input);
 
 		const [rows, total, facetCounts] = await Promise.all([
@@ -123,7 +126,7 @@ export class CompaniesService {
 			this.db.company.count({ where }),
 			input.facets === false
 				? NO_FACETS
-				: this.facetCounts(input, filterableFields),
+				: this.facetCounts(input, terms, filterableFields),
 		]);
 
 		const ids = rows.map((row) => row.id);
@@ -268,7 +271,7 @@ export class CompaniesService {
 
 	async options(q: string) {
 		return this.db.company.findMany({
-			where: this.searchFilter(q),
+			where: this.searchFilter(await foldTerms(this.db, q)),
 			select: { id: true, name: true, domain: true, iconUrl: true },
 			orderBy: { name: "asc" },
 			take: 100,
@@ -630,19 +633,20 @@ export class CompaniesService {
 		}
 	}
 
-	private searchFilter(q: string): Prisma.CompanyWhereInput {
-		return everyTerm<Prisma.CompanyWhereInput>(q, (literal) => [
-			{ name: { contains: literal, mode: "insensitive" } },
-			{ domain: { contains: literal, mode: "insensitive" } },
+	private searchFilter(terms: SearchTerm[]): Prisma.CompanyWhereInput {
+		return everyTerm<Prisma.CompanyWhereInput>(terms, (search) => [
+			{ searchName: { contains: search.folded } },
+			{ domain: { contains: search.literal, mode: "insensitive" } },
 		]);
 	}
 
 	private buildWhere(
 		input: CompanyListInput,
+		terms: SearchTerm[],
 		filterableFields: FieldDefinitionWithOptions[],
 	): Prisma.CompanyWhereInput {
 		const and: Prisma.CompanyWhereInput[] = [
-			this.searchFilter(input.q),
+			this.searchFilter(terms),
 			archivedFilter(input.archived),
 			...this.fields.fieldFilters(filterableFields, input.fields),
 		];
@@ -669,10 +673,11 @@ export class CompaniesService {
 
 	private async facetCounts(
 		input: CompanyListInput,
+		terms: SearchTerm[],
 		filterableFields: FieldDefinitionWithOptions[],
 	) {
 		const where = {
-			AND: [this.searchFilter(input.q), archivedFilter(input.archived)],
+			AND: [this.searchFilter(terms), archivedFilter(input.archived)],
 		};
 
 		const [owners, industries, enrichment, sources, activity, fieldFacets] =

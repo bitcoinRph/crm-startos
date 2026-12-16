@@ -14,6 +14,7 @@ import { dealListInput } from "../src/deals/deals.contracts";
 import { DealsService } from "../src/deals/deals.service";
 import { FieldsService } from "../src/fields/fields.service";
 import { SearchService } from "../src/search/search.service";
+import { matchRank } from "../src/search/search-terms";
 import { withDiscardedCrmEvents } from "./agent-trigger.stub";
 
 const suffix = process.env.TEST_RUN_ID ?? "search-terms";
@@ -108,6 +109,32 @@ beforeAll(async () => {
 			ownerId,
 		},
 	});
+	const creme = await db.company.create({
+		data: { name: `${marker} Crème Brûlée`, domain: `creme.${domain}` },
+	});
+	await db.contact.createMany({
+		data: [
+			{
+				firstName: "José",
+				lastName: `${marker}Müller`,
+				email: `accented@${domain}`,
+			},
+			{
+				firstName: "Jose",
+				lastName: `${marker}Muller`,
+				email: `plain@${domain}`,
+			},
+			{
+				firstName: "Łukasz",
+				lastName: `${marker}Wójcik`,
+				email: `lukasz@${domain}`,
+				companyId: creme.id,
+			},
+		],
+	});
+	await db.deal.create({
+		data: { name: `${marker} Façade`, companyId: creme.id, ownerId },
+	});
 });
 
 afterAll(clean);
@@ -181,5 +208,79 @@ describe("list search", () => {
 	it("does not treat % as a wildcard in a list", async () => {
 		const result = await contacts.list(contactListInput.parse({ q: "%" }));
 		expect(result.total).toBe(0);
+	});
+});
+
+describe("accents", () => {
+	const both = [`contact:Jose ${marker}Muller`, `contact:José ${marker}Müller`];
+
+	it("quick search finds accented names from plain letters", async () => {
+		expect((await labels(`jose ${marker}muller`)).sort()).toEqual(both);
+	});
+
+	it("quick search finds plain names from accented letters", async () => {
+		expect((await labels(`JOSÉ ${marker}MÜLLER`)).sort()).toEqual(both);
+	});
+
+	it("quick search folds letters that do not decompose", async () => {
+		expect(await labels(`lukasz ${marker}wojcik`)).toEqual([
+			`contact:Łukasz ${marker}Wójcik`,
+		]);
+	});
+
+	it("quick search finds companies and deals without their accents", async () => {
+		expect(await labels(`${marker} creme brulee`)).toEqual([
+			`company:${marker} Crème Brûlée`,
+			`deal:${marker} Façade`,
+		]);
+		expect(await labels(`${marker} facade creme`)).toEqual([
+			`deal:${marker} Façade`,
+		]);
+	});
+
+	it("the contacts list ignores accents in both directions", async () => {
+		const plain = await contacts.list(
+			contactListInput.parse({ q: `Jose ${marker}Muller` }),
+		);
+		expect(plain.rows.map((row) => row.email).sort()).toEqual([
+			`accented@${domain}`,
+			`plain@${domain}`,
+		]);
+		expect(plain.total).toBe(2);
+
+		const accented = await contacts.list(
+			contactListInput.parse({ q: `José ${marker}Müller` }),
+		);
+		expect(accented.rows.map((row) => row.email).sort()).toEqual([
+			`accented@${domain}`,
+			`plain@${domain}`,
+		]);
+	});
+
+	it("the contacts list matches a company name without its accents", async () => {
+		const result = await contacts.list(
+			contactListInput.parse({ q: `${marker} creme lukasz` }),
+		);
+		expect(result.rows.map((row) => row.email)).toEqual([`lukasz@${domain}`]);
+	});
+
+	it("the companies and deals lists ignore accents", async () => {
+		const companyResult = await companies.list(
+			companyListInput.parse({ q: `${marker} brulee` }),
+		);
+		expect(companyResult.rows.map((row) => row.name)).toEqual([
+			`${marker} Crème Brûlée`,
+		]);
+		const dealResult = await deals.list(
+			dealListInput.parse({ q: `${marker} facade` }),
+		);
+		expect(dealResult.rows.map((row) => row.name)).toEqual([
+			`${marker} Façade`,
+		]);
+	});
+
+	it("ranks an accented name as an exact match for plain letters", () => {
+		expect(matchRank("José Müller", "jose muller")).toBe(0);
+		expect(matchRank("Jose Muller", "JOSÉ MÜLLER")).toBe(0);
 	});
 });

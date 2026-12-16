@@ -26,7 +26,7 @@ import { type BulkResult, requireOwner, runBulk } from "../crm/bulk";
 import { blankToNull, normalizeEmail, toCents } from "../crm/values";
 import { InjectDatabase } from "../database/database.constants";
 import { FieldsService } from "../fields/fields.service";
-import { everyTerm } from "../search/search-terms";
+import { everyTerm, foldTerms, type SearchTerm } from "../search/search-terms";
 import {
 	activityFacetCounts,
 	activityFilter,
@@ -106,8 +106,11 @@ export class ContactsService {
 	) {}
 
 	async list(input: ContactListInput): Promise<ListResult<ContactRow>> {
-		const filterableFields = await this.fields.filterableFieldsFor("CONTACT");
-		const where = this.buildWhere(input, filterableFields);
+		const [filterableFields, terms] = await Promise.all([
+			this.fields.filterableFieldsFor("CONTACT"),
+			foldTerms(this.db, input.q),
+		]);
+		const where = this.buildWhere(input, terms, filterableFields);
 		const { skip, take } = paginate(input);
 
 		const [rows, total, facetCounts] = await Promise.all([
@@ -134,7 +137,7 @@ export class ContactsService {
 			this.db.contact.count({ where }),
 			input.facets === false
 				? NO_FACETS
-				: this.facetCounts(input, filterableFields),
+				: this.facetCounts(input, terms, filterableFields),
 		]);
 
 		const tableFields = await this.fields.tableValuesFor(
@@ -784,12 +787,11 @@ export class ContactsService {
 		return { contactId: fact.contactId, field: fact.field, applied: accepted };
 	}
 
-	private searchFilter(q: string): Prisma.ContactWhereInput {
-		return everyTerm<Prisma.ContactWhereInput>(q, (literal) => [
-			{ firstName: { contains: literal, mode: "insensitive" } },
-			{ lastName: { contains: literal, mode: "insensitive" } },
-			{ email: { contains: literal, mode: "insensitive" } },
-			{ company: { name: { contains: literal, mode: "insensitive" } } },
+	private searchFilter(terms: SearchTerm[]): Prisma.ContactWhereInput {
+		return everyTerm<Prisma.ContactWhereInput>(terms, (search) => [
+			{ searchName: { contains: search.folded } },
+			{ email: { contains: search.literal, mode: "insensitive" } },
+			{ company: { searchName: { contains: search.folded } } },
 		]);
 	}
 
@@ -806,10 +808,11 @@ export class ContactsService {
 
 	private buildWhere(
 		input: ContactListInput,
+		terms: SearchTerm[],
 		filterableFields: FieldDefinitionWithOptions[],
 	): Prisma.ContactWhereInput {
 		const and: Prisma.ContactWhereInput[] = [
-			this.searchFilter(input.q),
+			this.searchFilter(terms),
 			archivedFilter(input.archived),
 			...this.fields.fieldFilters(filterableFields, input.fields),
 		];
@@ -837,10 +840,11 @@ export class ContactsService {
 
 	private async facetCounts(
 		input: ContactListInput,
+		terms: SearchTerm[],
 		filterableFields: FieldDefinitionWithOptions[],
 	) {
 		const where = {
-			AND: [this.searchFilter(input.q), archivedFilter(input.archived)],
+			AND: [this.searchFilter(terms), archivedFilter(input.archived)],
 		};
 
 		const [

@@ -37,7 +37,7 @@ import {
 import { ConversionService } from "../currency/conversion.service";
 import { InjectDatabase } from "../database/database.constants";
 import { FieldsService } from "../fields/fields.service";
-import { everyTerm } from "../search/search-terms";
+import { everyTerm, foldTerms, type SearchTerm } from "../search/search-terms";
 import { resolveTimeZone } from "../settings/time-zone";
 import {
 	archivedFilter,
@@ -121,8 +121,11 @@ export class DealsService {
 			...request,
 			timeZone: await resolveTimeZone(this.db, request.timeZone),
 		};
-		const filterableFields = await this.fields.filterableFieldsFor("DEAL");
-		const where = this.buildWhere(input, filterableFields);
+		const [filterableFields, terms] = await Promise.all([
+			this.fields.filterableFieldsFor("DEAL"),
+			foldTerms(this.db, input.q),
+		]);
+		const where = this.buildWhere(input, terms, filterableFields);
 		const { skip, take } = paginate(input);
 
 		const openWhere = { ...where, stage: { in: [...OPEN_DEAL_STAGES] } };
@@ -154,7 +157,7 @@ export class DealsService {
 				this.db.deal.count({ where }),
 				input.facets === false
 					? NO_FACETS
-					: this.facetCounts(input, filterableFields),
+					: this.facetCounts(input, terms, filterableFields),
 				this.db.deal.aggregate({
 					where: { AND: [openWhere, this.conversion.countedWhere(base)] },
 					_sum: { baseAmount: true },
@@ -207,8 +210,11 @@ export class DealsService {
 			...request,
 			timeZone: await resolveTimeZone(this.db, request.timeZone),
 		};
-		const filterableFields = await this.fields.filterableFieldsFor("DEAL");
-		const where = this.buildWhere(input, filterableFields);
+		const [filterableFields, terms] = await Promise.all([
+			this.fields.filterableFieldsFor("DEAL"),
+			foldTerms(this.db, input.q),
+		]);
+		const where = this.buildWhere(input, terms, filterableFields);
 		const openWhere = { ...where, stage: { in: [...OPEN_DEAL_STAGES] } };
 		const base = await this.conversion.reportingCurrency();
 
@@ -824,19 +830,20 @@ export class DealsService {
 		return deal.company;
 	}
 
-	private searchFilter(q: string): Prisma.DealWhereInput {
-		return everyTerm<Prisma.DealWhereInput>(q, (literal) => [
-			{ name: { contains: literal, mode: "insensitive" } },
-			{ company: { name: { contains: literal, mode: "insensitive" } } },
+	private searchFilter(terms: SearchTerm[]): Prisma.DealWhereInput {
+		return everyTerm<Prisma.DealWhereInput>(terms, (search) => [
+			{ searchName: { contains: search.folded } },
+			{ company: { searchName: { contains: search.folded } } },
 		]);
 	}
 
 	private buildWhere(
 		input: DealListInput,
+		terms: SearchTerm[],
 		filterableFields: FieldDefinitionWithOptions[],
 	): Prisma.DealWhereInput {
 		const and: Prisma.DealWhereInput[] = [
-			this.searchFilter(input.q),
+			this.searchFilter(terms),
 			archivedFilter(input.archived),
 			...this.fields.fieldFilters(filterableFields, input.fields),
 		];
@@ -867,10 +874,11 @@ export class DealsService {
 
 	private async facetCounts(
 		input: DealListInput,
+		terms: SearchTerm[],
 		filterableFields: FieldDefinitionWithOptions[],
 	) {
 		const where: Prisma.DealWhereInput = {
-			AND: [this.searchFilter(input.q), archivedFilter(input.archived)],
+			AND: [this.searchFilter(terms), archivedFilter(input.archived)],
 		};
 
 		const [owners, stages, fieldFacets, ...closingCounts] = await Promise.all([

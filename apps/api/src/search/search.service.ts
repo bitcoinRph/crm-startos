@@ -11,7 +11,7 @@ import type {
 } from "./search.contracts";
 import { customerContactRows } from "./search.contracts";
 import { SEARCH } from "./search-config";
-import { everyTerm, rankByMatch } from "./search-terms";
+import { everyTerm, foldTerms, rankByMatch } from "./search-terms";
 
 export type SearchHit = {
 	kind: "company" | "contact" | "deal";
@@ -96,13 +96,14 @@ export class SearchService {
 			return { hits: [] };
 		}
 
+		const terms = await foldTerms(this.db, term);
 		const [companyRows, contactRows, dealRows] = await Promise.all([
 			this.db.company.findMany({
 				where: {
 					archivedAt: null,
-					...everyTerm<Prisma.CompanyWhereInput>(term, (literal) => [
-						{ name: { contains: literal, mode: "insensitive" } },
-						{ domain: { contains: literal, mode: "insensitive" } },
+					...everyTerm<Prisma.CompanyWhereInput>(terms, (search) => [
+						{ searchName: { contains: search.folded } },
+						{ domain: { contains: search.literal, mode: "insensitive" } },
 					]),
 				},
 				take: SEARCH.quick.candidates,
@@ -119,10 +120,9 @@ export class SearchService {
 			this.db.contact.findMany({
 				where: {
 					archivedAt: null,
-					...everyTerm<Prisma.ContactWhereInput>(term, (literal) => [
-						{ firstName: { contains: literal, mode: "insensitive" } },
-						{ lastName: { contains: literal, mode: "insensitive" } },
-						{ email: { contains: literal, mode: "insensitive" } },
+					...everyTerm<Prisma.ContactWhereInput>(terms, (search) => [
+						{ searchName: { contains: search.folded } },
+						{ email: { contains: search.literal, mode: "insensitive" } },
 					]),
 				},
 				take: SEARCH.quick.candidates,
@@ -139,9 +139,9 @@ export class SearchService {
 			this.db.deal.findMany({
 				where: {
 					archivedAt: null,
-					...everyTerm<Prisma.DealWhereInput>(term, (literal) => [
-						{ name: { contains: literal, mode: "insensitive" } },
-						{ company: { name: { contains: literal, mode: "insensitive" } } },
+					...everyTerm<Prisma.DealWhereInput>(terms, (search) => [
+						{ searchName: { contains: search.folded } },
+						{ company: { searchName: { contains: search.folded } } },
 					]),
 				},
 				take: SEARCH.quick.candidates,

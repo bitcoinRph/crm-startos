@@ -254,6 +254,9 @@ middlewares as the app. It is a wire format, not a second data surface.
   Discovery and calls use that key's owner and permissions. No new mismatch rule changes this contract.
 - **`search_crm` returns active records only.** Companies match name or domain; contacts match name or email; deals match name.
   Each kind returns at most five substring matches. The same filter applies to quick search (⌘K).
+  Names match without accents or case: "Jose" finds "José", and "Muller" finds "Müller".
+  The `searchName` column holds `crm_search_fold(name)`. A trigger sets it when the name changes.
+  `foldTerms` folds the query with the same SQL function. Email and domain still match as typed.
   Use the Archived view for archived records. The filter checks each row, without a parent cascade.
 - **`resolve_customer` is exact lookup, not identity inference.** Pass exactly one email or domain.
   Use `search_crm` for names. Existing `get_*` tools cover record IDs.
