@@ -13,6 +13,7 @@ import {
 	writeReportingCurrency,
 	writeWorkspaceTimeZone,
 } from "@crm/db/settings";
+import { ActivitiesService } from "../src/activities/activities.service";
 import type { AgentTriggerService } from "../src/agent/agent-trigger.service";
 import { ActivityStampService } from "../src/crm/activity-stamp.service";
 import { ConversionService } from "../src/currency/conversion.service";
@@ -27,6 +28,7 @@ const domain = `time-zone-${suffix}.test`;
 const LOS_ANGELES = "America/Los_Angeles";
 
 const conversion = new ConversionService(db);
+const activities = new ActivitiesService(db, new ActivityStampService(db));
 const dashboard = new DashboardService(db, conversion);
 const deals = new DealsService(
 	db,
@@ -74,6 +76,25 @@ async function seed(
 			...data,
 		},
 	});
+}
+
+async function seedTask(subject: string, dueAt: string) {
+	await db.activity.create({
+		data: {
+			type: "TASK",
+			subject: `${subject} ${suffix}`,
+			dueAt: new Date(dueAt),
+			companyId,
+			createdById: userId,
+		},
+	});
+}
+
+async function overdueTaskNames(timeZone?: string) {
+	const summary = await dashboard.summary(userId, { scope: "me", timeZone });
+	return summary.overdueTasks
+		.map((task) => (task.subject ?? "").replace(` ${suffix}`, ""))
+		.sort();
 }
 
 async function overdueNames(timeZone?: string) {
@@ -128,6 +149,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+	await db.activity.deleteMany({ where: { companyId } });
 	await db.deal.deleteMany({ where: { companyId } });
 	await db.company.deleteMany({ where: { domain } });
 	await db.user.deleteMany({ where: { id: userId } });
@@ -185,6 +207,71 @@ describe("a deal due today", () => {
 			"Due today",
 			"Due yesterday",
 		]);
+	});
+});
+
+describe("a task due today", () => {
+	beforeAll(async () => {
+		await seedTask("Task due at midnight in UTC", "2026-12-16T00:00:00Z");
+		await seedTask(
+			"Task due at midnight in Los Angeles",
+			"2026-12-16T08:00:00Z",
+		);
+		await seedTask("Task due yesterday in Los Angeles", "2026-12-15T08:00:00Z");
+	});
+
+	it("is not overdue on the dashboard later that day in UTC", async () => {
+		setSystemTime(new Date("2026-12-16T20:00:00Z"));
+
+		expect(await overdueTaskNames("UTC")).toEqual([
+			"Task due yesterday in Los Angeles",
+		]);
+	});
+
+	it("is not overdue on the dashboard later that day in the workspace zone", async () => {
+		setSystemTime(new Date("2026-12-16T20:00:00Z"));
+		await writeWorkspaceTimeZone(db, LOS_ANGELES);
+
+		expect(await overdueTaskNames()).toEqual([
+			"Task due at midnight in UTC",
+			"Task due yesterday in Los Angeles",
+		]);
+	});
+
+	it("is overdue on the dashboard the next local day", async () => {
+		setSystemTime(new Date("2026-12-17T08:30:00Z"));
+		await writeWorkspaceTimeZone(db, LOS_ANGELES);
+
+		expect(await overdueTaskNames()).toEqual([
+			"Task due at midnight in Los Angeles",
+			"Task due at midnight in UTC",
+			"Task due yesterday in Los Angeles",
+		]);
+	});
+
+	it("gives the timeline the start of today in the workspace zone", async () => {
+		setSystemTime(new Date("2026-12-16T20:00:00Z"));
+		await writeWorkspaceTimeZone(db, LOS_ANGELES);
+
+		const timeline = await activities.timeline({
+			companyId,
+			filter: "upcoming",
+			limit: 30,
+		});
+
+		expect(timeline.todayStart).toBe("2026-12-16T08:00:00.000Z");
+	});
+
+	it("gives the timeline the start of today in UTC when no zone is stored", async () => {
+		setSystemTime(new Date("2026-12-16T20:00:00Z"));
+
+		const timeline = await activities.timeline({
+			companyId,
+			filter: "upcoming",
+			limit: 30,
+		});
+
+		expect(timeline.todayStart).toBe("2026-12-16T00:00:00.000Z");
 	});
 });
 

@@ -1784,13 +1784,14 @@ describe("MCP deterministic follow-ups", () => {
 		}
 	});
 
-	it("T1 compares instants and defines due_today as the remaining local day", async () => {
+	it("T1 compares instants and defines due_today as the whole local day", async () => {
 		await tasks([
 			"2026-10-23T04:00:00Z",
 			"2026-10-23T20:00:00Z",
 			"2026-10-24T04:00:00Z",
 			"2026-10-23T12:00:00Z",
 			null,
+			"2026-10-23T03:59:59Z",
 		]);
 		const result = await follow(followInput);
 		expect(result.boundaries).toEqual({
@@ -1801,7 +1802,8 @@ describe("MCP deterministic follow-ups", () => {
 		expect(
 			result.items.map((item) => [item.category, item.dueLocalDate]),
 		).toEqual([
-			["overdue", "2026-10-23"],
+			["overdue", "2026-10-22"],
+			["due_today", "2026-10-23"],
 			["due_today", "2026-10-23"],
 			["due_today", "2026-10-23"],
 			["next_days", "2026-10-24"],
@@ -1809,11 +1811,11 @@ describe("MCP deterministic follow-ups", () => {
 		]);
 		expect(result.counts).toEqual({
 			overdue: 1,
-			due_today: 2,
+			due_today: 3,
 			next_days: 1,
 			later: 0,
 			undated: 1,
-			total: 5,
+			total: 6,
 		});
 		expect(result.asOf).toBe("2026-10-23T12:00:00.000Z");
 	});

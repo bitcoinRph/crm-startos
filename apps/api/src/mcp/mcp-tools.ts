@@ -82,7 +82,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
 		name: "dashboard_summary",
 		procedure: "dashboard.summary",
 		description:
-			"Pipeline totals, the weighted forecast, open deals by stage and recent activity, for the caller or for everyone. Months and trend buckets follow the optional IANA timeZone, which defaults to the workspace time zone.",
+			"Pipeline totals, the weighted forecast, open deals by stage and recent activity, for the caller or for everyone. Months and trend buckets follow the optional IANA timeZone, which defaults to the workspace time zone. A task is overdue only when it was due before today in that zone.",
 	},
 	{
 		name: "list_contacts",
@@ -205,7 +205,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
 		name: "follow_ups",
 		procedure: "activities.followUps",
 		description:
-			"Read open tasks the caller created. timeZone (IANA name) and days (1–31) are required. Categories compare stored instants: overdue is before asOf; due_today is the remaining local day, from asOf to tomorrowStart; next_days ends before windowEnd; later starts at windowEnd; undated has no dueAt. A UI task saved for a calendar day is stored as local midnight and becomes overdue once that instant passes. Tasks on archived linked records are excluded. Counts cover all pages from one read-only snapshot per request. asOf defaults to server now and is echoed back. Supported asOf instants have UTC years 0002–9998. Unsupported instants or invalid day boundaries return BAD_REQUEST. Reuse nextCursor with the same timeZone, days and asOf; omitted asOf reuses the cursor instant. The cursor binds the caller. Later pages use current records, not a historical snapshot.",
+			"Read open tasks the caller created. timeZone (IANA name) and days (1–31) are required. Categories compare stored instants with local day starts: overdue is before todayStart; due_today is the whole local day, from todayStart to tomorrowStart; next_days ends before windowEnd; later starts at windowEnd; undated has no dueAt. A task due at any time today is due_today, not overdue. Tasks on archived linked records are excluded. Counts cover all pages from one read-only snapshot per request. asOf defaults to server now and is echoed back. Supported asOf instants have UTC years 0002–9998. Unsupported instants or invalid day boundaries return BAD_REQUEST. Reuse nextCursor with the same timeZone, days and asOf; omitted asOf reuses the cursor instant. The cursor binds the caller. Later pages use current records, not a historical snapshot.",
 	},
 	{
 		name: "log_activity",

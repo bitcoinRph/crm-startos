@@ -159,6 +159,10 @@ self-hoster's admin cannot redeploy.
 - **Months, "this month", the dashboard trend and date-only due dates use it.** This
   covers `dashboard.summary`, the `deals.list` closing facet and `deals.stageValues`.
   A deal is overdue only when its close date is before today in that zone.
+- **A task is overdue only when its `dueAt` is before the start of today in that
+  zone.** A task due at any time today is due today, not overdue. The dashboard's
+  `overdueTasks` uses it. `activities.timeline` returns `todayStart`, and the
+  timeline marks a task overdue against it, so the browser never decides the day.
 - **The web app never sends `timeZone`.** The server prefetch and the client then share
   one query key, and an AI agent calling `dashboard_summary` sees the same numbers.
 - **Only an owner or an admin sets it**, with `settings.setWorkspaceTimeZone`, the same
@@ -265,12 +269,12 @@ middlewares as the app. It is a wire format, not a second data surface.
   Explicit timestamps and cursor timestamps use the same range. Unsupported instants return `BAD_REQUEST`.
   Timestamp strings and IANA names each accept at most 64 characters.
   Ordered boundaries satisfy `todayStart ≤ asOf < tomorrowStart ≤ windowEnd`. Invalid boundaries return `BAD_REQUEST` before database reads.
-  Boundaries use local date starts, including daylight-saving transitions. Categories compare stored instants, not calendar-day intentions.
-  `overdue` means `dueAt < asOf`. `due_today` means the remaining day: `asOf ≤ dueAt < tomorrowStart`.
+  Boundaries use local date starts, including daylight-saving transitions. Categories compare stored instants with those starts.
+  `overdue` means `dueAt < todayStart`. `due_today` means the whole local day: `todayStart ≤ dueAt < tomorrowStart`.
   `next_days` means `tomorrowStart ≤ dueAt < windowEnd`. `windowEnd` starts the local date after the next `days` dates.
   `later` means `dueAt ≥ windowEnd`. `undated` means no `dueAt`.
-  A UI calendar-day task stores local midnight. It becomes overdue once that instant passes.
-  This query does not change `my_tasks`, the dashboard, stored deadlines, or legacy data.
+  A UI calendar-day task stores local midnight. It stays `due_today` all that day and becomes overdue the next day.
+  This query does not change `my_tasks`, stored deadlines, or legacy data.
   Tasks with any directly linked archived company, contact or deal are excluded. No parent cascade applies.
   Each item includes its category, local due date and existing activity entry.
   Each request reads items, category counts and total inside one read-only, repeatable-read transaction.
