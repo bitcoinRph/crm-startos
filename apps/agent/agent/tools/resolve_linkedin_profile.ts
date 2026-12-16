@@ -59,8 +59,12 @@ export default defineTool({
 			};
 		}
 
-		const verdict = verdictFor(person, { email, companyName, companyDomain });
-		observeProfile({ email, person, verdict, sourceUrl: person.profileUrl });
+		const verdict =
+			(await observeProfile({
+				email,
+				person,
+				sourceUrl: person.profileUrl,
+			})) ?? verdictFor(person, { email, companyName, companyDomain });
 
 		return {
 			found: true as const,

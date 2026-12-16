@@ -43,7 +43,9 @@ That is the shape of every match: say where to look, never what you will find.
    Both calls cost the same, and they are the most expensive you have. Two or
    three lookups is the whole budget for a contact, so do not run both when one
    answers. A record with a LinkedIn URL needs step 2 only.
-3. **Read the verdict, not the profile.** It checks three things:
+3. **Read the verdict, not the profile.** When the address belongs to a CRM
+   contact, the verdict checks the company the CRM holds, not the one you passed.
+   It checks three things:
    - `emailMatches` — the profile lists the address we are identifying.
    - `employerMatches` — a current position names the company we have, as a
      whole name or its domain. "Acme Holdings" is not "Acme".

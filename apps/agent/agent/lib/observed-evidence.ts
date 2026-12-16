@@ -2,8 +2,8 @@ import { db } from "@crm/db";
 import { defineState } from "eve/context";
 import type { Evidence, EvidenceKind } from "./evidence";
 import { type FactField, sameValue } from "./facts";
-import type { IdentityVerdict } from "./identity";
-import { namesMatch } from "./names";
+import { type IdentityVerdict, verdictFor } from "./identity";
+import { domainOf, namesMatch } from "./names";
 import { OBSERVED_EVIDENCE as LIMIT } from "./observed-evidence-config";
 import type { Person } from "./people";
 
@@ -29,17 +29,34 @@ export type ClaimedEvidence = {
 	sourceUrl?: string;
 };
 
-export function observeProfile(input: {
+export async function observeProfile(input: {
 	email: string;
 	person: Person;
-	verdict: IdentityVerdict;
 	sourceUrl: string;
-}): void {
-	const kind = profileKind(input.verdict);
-	if (!kind) return;
+}): Promise<IdentityVerdict | null> {
+	const contact = await db.contact.findFirst({
+		where: {
+			email: { equals: input.email.trim(), mode: "insensitive" },
+			archivedAt: null,
+		},
+		select: {
+			email: true,
+			company: { select: { name: true, domain: true } },
+		},
+	});
+	if (!contact?.email) return null;
+
+	const verdict = verdictFor(input.person, {
+		email: contact.email,
+		companyName: contact.company?.name ?? "",
+		companyDomain: contact.company?.domain ?? domainOf(contact.email) ?? "",
+	});
+
+	const kind = profileKind(verdict);
+	if (!kind) return verdict;
 
 	const observation: ProfileObservation = {
-		email: input.email.trim().toLowerCase(),
+		email: contact.email.trim().toLowerCase(),
 		kind,
 		sourceUrl: input.sourceUrl,
 		name: input.person.fullName,
@@ -55,6 +72,8 @@ export function observeProfile(input: {
 	observations.update((current) => ({
 		profiles: [...current.profiles, observation].slice(-LIMIT.profiles.kept),
 	}));
+
+	return verdict;
 }
 
 export async function withObservedEvidence(input: {
@@ -173,15 +192,23 @@ async function signatureEvidence(
 ): Promise<Evidence[]> {
 	if (value.length < LIMIT.signature.minimumValueLength) return [];
 
-	const message = await db.emailMessage.findFirst({
+	const messages = await db.emailMessage.findMany({
 		where: {
 			direction: "INBOUND",
 			fromEmail: { equals: email, mode: "insensitive" },
 			body: { contains: value, mode: "insensitive" },
 		},
 		orderBy: { sentAt: "desc" },
-		select: { sentAt: true },
+		take: LIMIT.signature.messages,
+		select: { sentAt: true, body: true },
 	});
+
+	const needle = value.toLowerCase();
+	const message = messages.find((candidate) =>
+		ownText(candidate.body ?? "")
+			.toLowerCase()
+			.includes(needle),
+	);
 	if (!message) return [];
 
 	const sent = message.sentAt.toISOString().slice(0, 10);
@@ -198,6 +225,19 @@ async function signatureEvidence(
 			observed: true,
 		},
 	];
+}
+
+function ownText(body: string): string {
+	const cut = LIMIT.quotes.replyHeaders.reduce((end, header) => {
+		const found = body.search(header);
+		return found === -1 ? end : Math.min(end, found);
+	}, body.length);
+
+	return body
+		.slice(0, cut)
+		.split("\n")
+		.filter((line) => !LIMIT.quotes.line.test(line))
+		.join("\n");
 }
 
 async function replyEvidence(

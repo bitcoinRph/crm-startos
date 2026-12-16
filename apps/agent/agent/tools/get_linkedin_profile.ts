@@ -43,12 +43,13 @@ export default defineTool({
 		}
 
 		const person = result.person;
-		const verdict = verdictFor(person, { email, companyName, companyDomain });
 		const sourceUrl = person.profileUrl ?? requestedUrl;
-		observeProfile({ email, person, verdict, sourceUrl });
+		const observed = await observeProfile({ email, person, sourceUrl });
+		const verdict =
+			observed ?? verdictFor(person, { email, companyName, companyDomain });
 
 		const portrait =
-			contactId && verdict.isSamePerson
+			contactId && observed?.isSamePerson
 				? await storePortrait({
 						contactId,
 						sourceUrl: person.photoUrl,

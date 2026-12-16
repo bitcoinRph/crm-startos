@@ -9,9 +9,14 @@ import {
 	spyOn,
 } from "bun:test";
 import { db } from "@crm/db";
+import * as capabilities from "../agent/lib/capabilities";
 import { recordFact } from "../agent/lib/facts";
+import * as focusModule from "../agent/lib/focus";
 import { focus } from "../agent/lib/focus";
 import { observations } from "../agent/lib/observed-evidence";
+import type { Person } from "../agent/lib/people";
+import * as people from "../agent/lib/people";
+import getLinkedinProfile from "../agent/tools/get_linkedin_profile";
 import identifyContact from "../agent/tools/identify_contact";
 import recordFactTool from "../agent/tools/record_fact";
 
@@ -298,5 +303,184 @@ describe("evidence the code observed", () => {
 
 		expect(result.band).toBe("VERIFIED");
 		expect(result.applied).toBe(true);
+	});
+});
+
+async function inboundEmail(body: string) {
+	const sentAt = new Date("2026-07-14T10:00:00Z");
+	await db.emailThread.create({
+		data: {
+			rootMessageId,
+			subject: "Re: pricing",
+			contactId,
+			firstMessageAt: sentAt,
+			lastMessageAt: sentAt,
+			messageCount: 1,
+			messages: {
+				create: {
+					rfcMessageId: rootMessageId,
+					direction: "INBOUND",
+					fromEmail: email,
+					fromName: null,
+					recipients: [],
+					body,
+					sentAt,
+				},
+			},
+		},
+	});
+}
+
+describe("quoted text in their emails", () => {
+	it.each([
+		[
+			"a quoted line",
+			"Sounds good.\n\n> Bob Smith\n> Head of Security, Fernhill",
+		],
+		[
+			"a reply header",
+			"Sounds good.\n\nOn Mon, Jul 13, 2026 at 9:00 AM Bob Smith <bob@fernhill.test>\nwrote:\nBob Smith\nHead of Security, Fernhill",
+		],
+		[
+			"an original message block",
+			"Sounds good.\n\n-----Original Message-----\nBob Smith\nHead of Security, Fernhill",
+		],
+		[
+			"an Outlook header",
+			"Sounds good.\n\nFrom: Bob Smith <bob@fernhill.test>\nSent: Monday, July 13, 2026 9:00 AM\nBob Smith\nHead of Security, Fernhill",
+		],
+	])("does not verify a title only %s states", async (_name, body) => {
+		await recordFact({
+			contactId,
+			field: "title",
+			value: "Account Executive",
+			evidence: [{ kind: "web.cited-claim", detail: "a page said so" }],
+			method: "web",
+		});
+		await inboundEmail(body);
+
+		const result = await recordFactTool.execute(
+			{
+				contactId,
+				field: "title",
+				value: "Head of Security",
+				evidence: [
+					{ kind: "crm.signature-block", detail: "their signature says so" },
+				],
+				method: "crm.thread",
+			},
+			ctx,
+		);
+
+		expect(result.band).not.toBe("VERIFIED");
+		expect(await liveValue("title")).toBe("Account Executive");
+	});
+});
+
+describe("the company a LinkedIn verdict checks", () => {
+	const slug = suffix.replace(/[^a-z0-9]/gi, "").toLowerCase();
+	const crmDomain = `fernhill${slug}.test`;
+	const crmEmail = `pmarchetti@${crmDomain}`;
+	let crmContactId: string;
+
+	const stranger: Person = {
+		firstName: "Paula",
+		lastName: "Marchetti",
+		fullName: "Paula Marchetti",
+		bio: null,
+		location: null,
+		email: null,
+		photoUrl: null,
+		profileUrl: "https://www.linkedin.com/in/paula-marchetti-brightwater",
+		socialUrls: [],
+		websiteUrls: [],
+		skills: [],
+		currentRoles: [
+			{
+				title: "Head of Revenue",
+				organisation: {
+					name: "Brightwater Group",
+					domain: "brightwater.example",
+				},
+				startDate: null,
+				endDate: null,
+				location: null,
+				description: null,
+				isCurrent: true,
+			},
+		],
+		experience: [],
+		education: [],
+	};
+
+	beforeEach(async () => {
+		await db.contact.deleteMany({ where: { email: crmEmail } });
+		await db.company.deleteMany({ where: { domain: crmDomain } });
+		const company = await db.company.create({
+			data: { name: "Fernhill", domain: crmDomain },
+			select: { id: true },
+		});
+		const contact = await db.contact.create({
+			data: {
+				firstName: "Pmarchetti",
+				lastName: null,
+				email: crmEmail,
+				companyId: company.id,
+			},
+			select: { id: true },
+		});
+		crmContactId = contact.id;
+	});
+
+	afterAll(async () => {
+		await db.contact.deleteMany({ where: { email: crmEmail } });
+		await db.company.deleteMany({ where: { domain: crmDomain } });
+	});
+
+	it("ignores the stranger's company the model passes", async () => {
+		const saved: ReturnType<typeof observations.get>[] = [];
+		spyOn(observations, "update").mockImplementation((next) => {
+			saved.push(next(saved.at(-1) ?? { profiles: [] }));
+		});
+		spyOn(observations, "get").mockImplementation(
+			() => saved.at(-1) ?? { profiles: [] },
+		);
+		spyOn(capabilities, "enabled").mockResolvedValue(true);
+		spyOn(focusModule, "spend").mockReturnValue({ ok: true });
+		spyOn(people, "personByProfileUrl").mockResolvedValue({
+			outcome: "found",
+			person: stranger,
+		});
+
+		const lookup = await getLinkedinProfile.execute(
+			{
+				slug: "paula-marchetti-brightwater",
+				email: crmEmail,
+				companyName: "Brightwater Group",
+				companyDomain: "brightwater.example",
+			},
+			ctx,
+		);
+
+		expect(lookup.found && lookup.verdict.employerMatches).toBe(false);
+		expect(saved.at(-1)?.profiles ?? []).toHaveLength(0);
+
+		const result = await recordFactTool.execute(
+			{
+				contactId: crmContactId,
+				field: "employer",
+				value: "Brightwater Group",
+				evidence: [
+					{
+						kind: "linkedin.employer-and-name",
+						detail: "employer and name match",
+					},
+				],
+				method: "linkedin.profile",
+			},
+			ctx,
+		);
+
+		expect(result.band).not.toBe("VERIFIED");
 	});
 });

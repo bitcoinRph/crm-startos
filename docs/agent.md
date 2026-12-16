@@ -250,6 +250,12 @@ wrong in the direction that looks useful.
   what the source states — a profile the session's LinkedIn verdict matched to the
   contact's own address, a message from that address, or an accepted invite. A
   model-listed primary kind is stored as a citation and caps at `PROBABLE`.
+- **The verdict checks the CRM's company, not the model's.** `observeProfile` loads
+  the contact by address and judges the profile against its stored company name and
+  domain. The model's `companyName` and `companyDomain` only steer the search.
+- **Only the sender's own words count.** A message body loses quoted `>` lines and
+  everything after a reply header before it is searched. The header patterns live in
+  `lib/observed-evidence-config.ts`.
 - **Identity matching compares whole names, never parts of them.** In `lib/names.ts`,
   a handle matches only when it equals a form of the name, and it needs three or more
   characters. A company matches only on its whole name without a legal suffix, or on
