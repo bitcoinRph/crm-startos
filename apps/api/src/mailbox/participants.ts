@@ -23,20 +23,8 @@ const AUTOMATED_LOCAL_PARTS = [
 	"invite",
 	"invites",
 	"invitations",
-	"meetings",
 	"scheduling",
-	"booking",
-	"bookings",
 	"reply",
-	"support",
-	"help",
-	"hello",
-	"info",
-	"contact",
-	"sales",
-	"billing",
-	"accounts",
-	"team",
 ];
 
 export function parseAddress(input: string): Participant | null {

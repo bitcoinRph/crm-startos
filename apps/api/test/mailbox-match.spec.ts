@@ -9,6 +9,7 @@ import { withDiscardedCrmEvents } from "./agent-trigger.stub";
 
 const suffix = process.env.TEST_RUN_ID ?? "mailbox-match-spec";
 const domain = `match-${suffix}.test`;
+const subdomain = `mail.${domain}`;
 const archivedPerson = `gone@${domain}`;
 const userId = `user-${suffix}`;
 
@@ -34,8 +35,10 @@ const context = {
 };
 
 async function clean() {
-	await db.contact.deleteMany({ where: { email: { endsWith: `@${domain}` } } });
-	await db.company.deleteMany({ where: { domain } });
+	await db.contact.deleteMany({
+		where: { email: { endsWith: `${domain}` } },
+	});
+	await db.company.deleteMany({ where: { domain: { endsWith: domain } } });
 	await db.user.deleteMany({ where: { id: userId } });
 }
 
@@ -97,5 +100,71 @@ describe("matching mail to records", () => {
 
 		expect(result.companyId).toBe(active.id);
 		expect(result.companyId).not.toBe(archived.id);
+	});
+
+	it("files mail from a subdomain under the parent company", async () => {
+		await db.company.deleteMany({ where: { domain: { endsWith: domain } } });
+		const parent = await db.company.create({
+			data: { name: "Parent Co", domain, source: "MANUAL" },
+			select: { id: true },
+		});
+
+		const result = await match.resolve(
+			{
+				participants: [{ email: `bob@${subdomain}`, name: "Bob Smith" }],
+				allowCreate: true,
+				source: "EMAIL",
+				ownerId: userId,
+			},
+			context,
+		);
+
+		expect(result.companyId).toBe(parent.id);
+		const contact = await db.contact.findFirst({
+			where: { email: `bob@${subdomain}`, archivedAt: null },
+			select: { id: true, companyId: true },
+		});
+		expect(result.contactId).toBe(contact?.id ?? "missing");
+		expect(contact?.companyId).toBe(parent.id);
+
+		const companies = await db.company.findMany({
+			where: { domain: { endsWith: domain } },
+			select: { id: true, source: true },
+		});
+		expect(companies).toEqual([{ id: parent.id, source: "MANUAL" }]);
+	});
+
+	it("links a subdomain address to the parent company directly", async () => {
+		await db.company.deleteMany({ where: { domain: { endsWith: domain } } });
+		const parent = await db.company.create({
+			data: { name: "Parent Co", domain },
+			select: { id: true },
+		});
+
+		const companyId = await new CompanyDirectoryService(agent).companyForEmail(
+			`carol@${subdomain}`,
+		);
+
+		expect(companyId).toBe(parent.id);
+		expect(
+			await db.company.count({ where: { domain: { endsWith: domain } } }),
+		).toBe(1);
+	});
+
+	it("does not link a subdomain to an archived parent", async () => {
+		await db.company.deleteMany({ where: { domain: { endsWith: domain } } });
+		await db.company.create({
+			data: { name: "Old Parent", domain, archivedAt: new Date() },
+		});
+
+		const companyId = await new CompanyDirectoryService(agent).companyForEmail(
+			`dan@${subdomain}`,
+		);
+
+		const created = await db.company.findFirst({
+			where: { id: companyId ?? "missing" },
+			select: { domain: true },
+		});
+		expect(created?.domain).toBe(subdomain);
 	});
 });

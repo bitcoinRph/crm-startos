@@ -393,13 +393,21 @@ third-party handler can create leads but cannot read or change the CRM.
   address to company — so a caller ignorant of the rule still cannot create one.
   `.calendar.google.com` covers shared calendars, rooms and ICS feeds.
 - **Matches the host, never a substring** — `calendar.acme.com` is a real company.
+- **A subdomain address joins its parent company.** `companyForDomain` and
+  `MailboxMatchService` look for an active company on the host, then on each parent
+  host down to the registrable domain (`registrableDomain`, suffixes in
+  `companies/domain-config.ts`). The closest one wins. With no match, the company gets
+  the full host. The free-mail filter reads the registrable domain, so
+  `sub.gmail.com` and `gmail.co.uk` file nothing.
 - **`isMachineAddress` also catches opaque local parts** (24 hex chars, UUIDs),
   deliberately narrow: a false positive is a real customer never filed.
 - **It leaves no row** — a rep may still type these into quick-add; only the *inbox*
   is barred from deciding. `syncAttendees` filters the same addresses beside
   `attendee.resource`.
-- **`isAutomatedAddress` is a separate list about the local part** (`sales@`,
-  `noreply@`), which is why `support@acme.com` never becomes a lead.
+- **`isAutomatedAddress` is a separate list about the local part**, for machine
+  senders only (`noreply@`, `mailer-daemon@`, `bounces@`, `notifications@`). A shared
+  inbox such as `info@`, `sales@` or `support@` is a person: a small customer often
+  writes from one, so it becomes a contact and a company.
 
 ## People on a deal
 

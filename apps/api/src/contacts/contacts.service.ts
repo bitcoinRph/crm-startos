@@ -272,20 +272,8 @@ export class ContactsService {
 	) {
 		const email = normalizeEmail(input.email ?? "");
 
-		if (email) {
-			const existing = await this.db.contact.findFirst({
-				where: {
-					email: { equals: email, mode: "insensitive" },
-					archivedAt: null,
-				},
-				select: { id: true, firstName: true, lastName: true },
-			});
-			if (existing) {
-				throw new ConflictException(
-					`${[existing.firstName, existing.lastName].filter(Boolean).join(" ")} already uses ${email}.`,
-				);
-			}
-		}
+		const duplicate = await this.emailConflict(email);
+		if (duplicate) throw duplicate;
 
 		const companyId =
 			input.companyId ??
@@ -295,7 +283,7 @@ export class ContactsService {
 					})
 				: null);
 
-		const contact = await this.agent.withCrmEvents(async (tx, emit) => {
+		const write = this.agent.withCrmEvents(async (tx, emit) => {
 			await this.allowAgain(tx, email);
 
 			const created = await tx.contact.create({
@@ -331,6 +319,9 @@ export class ContactsService {
 			});
 			return created;
 		});
+		const contact = await write.catch((error: Error) =>
+			this.createConflict(error, email),
+		);
 
 		this.logger.log({ message: "Contact created", contactId: contact.id });
 
@@ -913,6 +904,37 @@ export class ContactsService {
 				]),
 			),
 		};
+	}
+
+	private async emailConflict(
+		email: string | null,
+	): Promise<ConflictException | null> {
+		if (!email) return null;
+		const existing = await this.db.contact.findFirst({
+			where: {
+				email: { equals: email, mode: "insensitive" },
+				archivedAt: null,
+			},
+			select: { id: true, firstName: true, lastName: true },
+		});
+		return existing
+			? new ConflictException(
+					`${[existing.firstName, existing.lastName].filter(Boolean).join(" ")} already uses ${email}.`,
+				)
+			: null;
+	}
+
+	private async createConflict(
+		cause: Error,
+		email: string | null,
+	): Promise<never> {
+		const duplicate =
+			cause instanceof PrismaNamespace.PrismaClientKnownRequestError &&
+			cause.code === "P2002"
+				? await this.emailConflict(email)
+				: null;
+		if (duplicate) throw duplicate;
+		return this.translate(cause, email ?? "");
 	}
 
 	private translate(cause: unknown, id: string): never {

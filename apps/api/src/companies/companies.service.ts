@@ -281,19 +281,10 @@ export class CompaniesService {
 	) {
 		const domain = normalizeDomain(input.domain);
 
-		if (domain) {
-			const existing = await this.db.company.findFirst({
-				where: { domain, archivedAt: null },
-				select: { id: true, name: true },
-			});
-			if (existing) {
-				throw new ConflictException(
-					`${existing.name} already uses the domain ${domain}.`,
-				);
-			}
-		}
+		const duplicate = await this.domainConflict(domain);
+		if (duplicate) throw duplicate;
 
-		const company = await this.agent.withCrmEvents(async (tx, emit) => {
+		const write = this.agent.withCrmEvents(async (tx, emit) => {
 			const created = await tx.company.create({
 				data: {
 					name: input.name.trim(),
@@ -312,6 +303,9 @@ export class CompaniesService {
 			});
 			return created;
 		});
+		const company = await write.catch((error: Error) =>
+			this.createConflict(error, domain),
+		);
 
 		this.logger.log({
 			message: "Company created",
@@ -722,6 +716,34 @@ export class CompaniesService {
 				]),
 			),
 		};
+	}
+
+	private async domainConflict(
+		domain: string | null,
+	): Promise<ConflictException | null> {
+		if (!domain) return null;
+		const existing = await this.db.company.findFirst({
+			where: { domain, archivedAt: null },
+			select: { id: true, name: true },
+		});
+		return existing
+			? new ConflictException(
+					`${existing.name} already uses the domain ${domain}.`,
+				)
+			: null;
+	}
+
+	private async createConflict(
+		cause: Error,
+		domain: string | null,
+	): Promise<never> {
+		const duplicate =
+			cause instanceof PrismaNamespace.PrismaClientKnownRequestError &&
+			cause.code === "P2002"
+				? await this.domainConflict(domain)
+				: null;
+		if (duplicate) throw duplicate;
+		return this.translate(cause, domain ?? "");
 	}
 
 	private translate(cause: unknown, id: string): never {
