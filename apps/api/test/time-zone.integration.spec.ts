@@ -8,7 +8,11 @@ import {
 	setSystemTime,
 } from "bun:test";
 import { DealStage, db } from "@crm/db";
-import { SETTINGS_ID, writeReportingCurrency } from "@crm/db/settings";
+import {
+	SETTINGS_ID,
+	writeReportingCurrency,
+	writeWorkspaceTimeZone,
+} from "@crm/db/settings";
 import type { AgentTriggerService } from "../src/agent/agent-trigger.service";
 import { ActivityStampService } from "../src/crm/activity-stamp.service";
 import { ConversionService } from "../src/currency/conversion.service";
@@ -34,6 +38,7 @@ const deals = new DealsService(
 
 let companyId: string;
 let previousReportingCurrency: string | null = null;
+let previousTimeZone: string | null = null;
 
 const listInput = {
 	q: "",
@@ -79,9 +84,10 @@ async function overdueNames(timeZone?: string) {
 beforeAll(async () => {
 	const existing = await db.appSetting.findUnique({
 		where: { id: SETTINGS_ID },
-		select: { reportingCurrency: true },
+		select: { reportingCurrency: true, timeZone: true },
 	});
 	previousReportingCurrency = existing?.reportingCurrency ?? null;
+	previousTimeZone = existing?.timeZone ?? null;
 	await writeReportingCurrency(db, "USD");
 
 	await db.user.upsert({
@@ -116,7 +122,10 @@ beforeAll(async () => {
 	});
 });
 
-afterEach(() => setSystemTime());
+afterEach(async () => {
+	setSystemTime();
+	await writeWorkspaceTimeZone(db, null);
+});
 
 afterAll(async () => {
 	await db.deal.deleteMany({ where: { companyId } });
@@ -127,6 +136,7 @@ afterAll(async () => {
 	} else {
 		await db.appSetting.updateMany({ data: { reportingCurrency: null } });
 	}
+	await writeWorkspaceTimeZone(db, previousTimeZone);
 });
 
 describe("the dashboard months", () => {
@@ -175,5 +185,60 @@ describe("a deal due today", () => {
 			"Due today",
 			"Due yesterday",
 		]);
+	});
+});
+
+describe("the workspace time zone", () => {
+	it("moves the month boundary when the caller sends no time zone", async () => {
+		setSystemTime(new Date("2026-12-15T12:00:00Z"));
+		await writeWorkspaceTimeZone(db, LOS_ANGELES);
+
+		const summary = await dashboard.summary(userId, { scope: "me" });
+
+		expect(summary.wonThisMonth.count).toBe(0);
+		expect(summary.wonPrevMonth.count).toBe(1);
+		expect(summary.trend.at(-2)?.month).toBe("Nov");
+		expect(summary.trend.at(-2)?.won).toBe(100_00);
+	});
+
+	it("lets an explicit time zone override it", async () => {
+		setSystemTime(new Date("2026-12-15T12:00:00Z"));
+		await writeWorkspaceTimeZone(db, LOS_ANGELES);
+
+		const summary = await dashboard.summary(userId, {
+			scope: "me",
+			timeZone: "UTC",
+		});
+
+		expect(summary.wonThisMonth.count).toBe(1);
+	});
+
+	it("falls back to UTC when none is stored", async () => {
+		setSystemTime(new Date("2026-12-15T12:00:00Z"));
+
+		const summary = await dashboard.summary(userId, { scope: "me" });
+
+		expect(summary.wonThisMonth.count).toBe(1);
+	});
+
+	it("decides what is overdue on the deals list", async () => {
+		setSystemTime(new Date("2026-12-16T00:30:00Z"));
+		await writeWorkspaceTimeZone(db, LOS_ANGELES);
+
+		expect(await overdueNames()).toEqual([]);
+		expect(await overdueNames("UTC")).toEqual(["Due yesterday"]);
+	});
+
+	it("decides what is overdue in the stage values", async () => {
+		setSystemTime(new Date("2026-12-16T00:30:00Z"));
+		await writeWorkspaceTimeZone(db, LOS_ANGELES);
+
+		const own = await deals.stageValues(listInput);
+		const utc = await deals.stageValues({ ...listInput, timeZone: "UTC" });
+		const total = (result: typeof own) =>
+			result.stages.reduce((sum, stage) => sum + stage.valueCents, 0);
+
+		expect(total(own)).toBe(0);
+		expect(total(utc)).toBe(100_00);
 	});
 });

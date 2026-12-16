@@ -30,7 +30,6 @@ import { DEAL_STAGE_OPTIONS } from "@/lib/deal-stage";
 import { SEARCH_PARAM } from "@/lib/search-param-keys";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
-import { useBrowserTimeZone } from "@/lib/use-browser-time-zone";
 import { DealsBoard } from "./deals-board";
 import { DealsBulkActions } from "./deals-bulk-actions";
 import {
@@ -170,13 +169,8 @@ export function DealsTable() {
 	const [viewValues, setViewValues] = useQueryStates(dealsViewParsers);
 	const board = viewValues[SEARCH_PARAM.list.view] === "board";
 
-	const timeZone = useBrowserTimeZone();
-	const boardInput = { ...dealsBoardInput(input), timeZone };
-
 	const deals = useQuery({
-		...trpc.deals.list.queryOptions(
-			board ? boardInput : { ...input, timeZone },
-		),
+		...trpc.deals.list.queryOptions(board ? dealsBoardInput(input) : input),
 		placeholderData: (previous) => previous,
 	});
 	const users = useQuery(trpc.users.list.queryOptions());
@@ -295,7 +289,7 @@ export function DealsTable() {
 					<DealsBoard
 						rows={rows}
 						total={deals.data?.total ?? 0}
-						input={boardInput}
+						input={dealsBoardInput(input)}
 					/>
 				) : undefined
 			}

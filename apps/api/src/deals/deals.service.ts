@@ -38,6 +38,7 @@ import { ConversionService } from "../currency/conversion.service";
 import { InjectDatabase } from "../database/database.constants";
 import { FieldsService } from "../fields/fields.service";
 import { everyTerm } from "../search/search-terms";
+import { resolveTimeZone } from "../settings/time-zone";
 import {
 	archivedFilter,
 	countsByKey,
@@ -115,7 +116,11 @@ export class DealsService {
 		private readonly fields: FieldsService,
 	) {}
 
-	async list(input: DealListInput) {
+	async list(request: DealListInput) {
+		const input = {
+			...request,
+			timeZone: await resolveTimeZone(this.db, request.timeZone),
+		};
 		const filterableFields = await this.fields.filterableFieldsFor("DEAL");
 		const where = this.buildWhere(input, filterableFields);
 		const { skip, take } = paginate(input);
@@ -197,7 +202,11 @@ export class DealsService {
 		};
 	}
 
-	async stageValues(input: DealListInput) {
+	async stageValues(request: DealListInput) {
+		const input = {
+			...request,
+			timeZone: await resolveTimeZone(this.db, request.timeZone),
+		};
 		const filterableFields = await this.fields.filterableFieldsFor("DEAL");
 		const where = this.buildWhere(input, filterableFields);
 		const openWhere = { ...where, stage: { in: [...OPEN_DEAL_STAGES] } };

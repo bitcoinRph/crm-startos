@@ -2,7 +2,6 @@ import { ActivityType, type Db, DealStage } from "@crm/db";
 import { OPEN_DEAL_STAGES } from "@crm/db/deal-stage";
 import { activityMeta } from "@crm/validation/activity-meta";
 import { Injectable } from "@nestjs/common";
-import { ACTIVITIES } from "../activities/activities-config";
 import {
 	localMonthDate,
 	localMonthKey,
@@ -11,6 +10,7 @@ import {
 import { toCents } from "../crm/values";
 import { ConversionService } from "../currency/conversion.service";
 import { InjectDatabase } from "../database/database.constants";
+import { resolveTimeZone } from "../settings/time-zone";
 import { archivedFilter } from "../trpc/list-input";
 import type { DashboardSummaryInput } from "./dashboard.contracts";
 import { DASHBOARD } from "./dashboard-config";
@@ -46,7 +46,7 @@ export class DashboardService {
 		const owned = mine ? { ...active, ownerId: actingUserId } : active;
 
 		const now = new Date();
-		const timeZone = input.timeZone ?? ACTIVITIES.defaultTimeZone;
+		const timeZone = await resolveTimeZone(this.db, input.timeZone);
 		const startOfMonth = localMonthStart(now, 0, timeZone);
 		const startOfNextMonth = localMonthStart(now, 1, timeZone);
 		const startOfPrevMonth = localMonthStart(now, -1, timeZone);

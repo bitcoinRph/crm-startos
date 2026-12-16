@@ -101,6 +101,26 @@ export async function writeReportingCurrency(
 	return reportingCurrency;
 }
 
+export async function readWorkspaceTimeZone(db: Db): Promise<string | null> {
+	const row = await db.appSetting.findUnique({
+		where: { id: SETTINGS_ID },
+		select: { timeZone: true },
+	});
+
+	return row?.timeZone?.trim() || null;
+}
+
+export async function writeWorkspaceTimeZone(
+	db: Db,
+	timeZone: string | null,
+): Promise<void> {
+	await db.appSetting.upsert({
+		where: { id: SETTINGS_ID },
+		create: { id: SETTINGS_ID, timeZone },
+		update: { timeZone },
+	});
+}
+
 export async function readRatesRefreshedAt(db: Db): Promise<Date | null> {
 	const row = await db.appSetting.findUnique({
 		where: { id: SETTINGS_ID },

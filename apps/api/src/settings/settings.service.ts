@@ -1,3 +1,4 @@
+import { canManageCurrency, workspaceRoleOf } from "@crm/auth";
 import type { Db } from "@crm/db";
 import {
 	DEFAULT_AGENT_MODEL,
@@ -5,11 +6,19 @@ import {
 	readAgentModel,
 	readArchiveRetentionDays,
 	readContextDevKey,
+	readWorkspaceTimeZone,
 	writeAgentModel,
 	writeArchiveRetentionDays,
 	writeContextDevKey,
+	writeWorkspaceTimeZone,
 } from "@crm/db/settings";
-import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import {
+	BadRequestException,
+	ForbiddenException,
+	Injectable,
+	Logger,
+} from "@nestjs/common";
+import { ACTIVITIES } from "../activities/activities-config";
 import { ResearchKeyService } from "../agent/research-key.service";
 import { BackfillService } from "../backfill/backfill.service";
 import { InjectDatabase } from "../database/database.constants";
@@ -19,6 +28,7 @@ import type {
 	ArchiveRetentionSettings,
 	ModelCatalogResult,
 	ResearchKeySettings,
+	WorkspaceTimeZoneSettings,
 } from "./settings.contracts";
 
 @Injectable()
@@ -139,5 +149,37 @@ export class SettingsService {
 		});
 
 		return { days: saved };
+	}
+
+	async workspaceTimeZone(
+		actingUserId: string,
+	): Promise<WorkspaceTimeZoneSettings> {
+		const [timeZone, role] = await Promise.all([
+			readWorkspaceTimeZone(this.db),
+			workspaceRoleOf(actingUserId),
+		]);
+
+		return {
+			timeZone,
+			effective: timeZone ?? ACTIVITIES.defaultTimeZone,
+			canManage: canManageCurrency(role),
+		};
+	}
+
+	async setWorkspaceTimeZone(
+		actingUserId: string,
+		timeZone: string,
+	): Promise<WorkspaceTimeZoneSettings> {
+		if (!canManageCurrency(await workspaceRoleOf(actingUserId))) {
+			throw new ForbiddenException(
+				"Only an owner or an admin can change how months are reported.",
+			);
+		}
+
+		await writeWorkspaceTimeZone(this.db, timeZone);
+
+		this.logger.log({ message: "Workspace time zone changed", timeZone });
+
+		return this.workspaceTimeZone(actingUserId);
 	}
 }
