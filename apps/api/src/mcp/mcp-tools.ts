@@ -199,7 +199,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
 		name: "my_tasks",
 		procedure: "activities.myTasks",
 		description:
-			"Open tasks the caller created. No assignee exists. Overdue means dueAt is before now, compared as instants. Tasks on archived records are included.",
+			"Open tasks the caller created. No assignee exists. Overdue means dueAt is before the start of today in the workspace time zone; upcoming starts there, so a task due at any time today is upcoming. Tasks on archived records are included.",
 	},
 	{
 		name: "follow_ups",

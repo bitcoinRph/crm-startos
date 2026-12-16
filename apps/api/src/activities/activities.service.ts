@@ -207,15 +207,18 @@ export class ActivitiesService {
 		input: MyTasksInput,
 		actingUserId: string,
 	): Promise<ActivityEntry[]> {
-		const now = new Date();
+		const todayStart = localTodayStart(
+			new Date(),
+			await resolveTimeZone(this.db),
+		);
 		const where: Prisma.ActivityWhereInput = {
 			type: ActivityType.TASK,
 			completedAt: null,
 			createdById: actingUserId,
 		};
 
-		if (input.window === "overdue") where.dueAt = { lt: now };
-		if (input.window === "upcoming") where.dueAt = { gte: now };
+		if (input.window === "overdue") where.dueAt = { lt: todayStart };
+		if (input.window === "upcoming") where.dueAt = { gte: todayStart };
 
 		const tasks = await this.db.activity.findMany({
 			where,

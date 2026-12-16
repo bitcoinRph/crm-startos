@@ -161,7 +161,8 @@ self-hoster's admin cannot redeploy.
   A deal is overdue only when its close date is before today in that zone.
 - **A task is overdue only when its `dueAt` is before the start of today in that
   zone.** A task due at any time today is due today, not overdue. The dashboard's
-  `overdueTasks` uses it. `activities.timeline` returns `todayStart`, and the
+  `overdueTasks` uses it, and so does `activities.myTasks` (`my_tasks`): its
+  `overdue` window is before that start and `upcoming` is from it. `activities.timeline` returns `todayStart`, and the
   timeline marks a task overdue against it, so the browser never decides the day.
 - **The web app never sends `timeZone`.** The server prefetch and the client then share
   one query key, and an AI agent calling `dashboard_summary` sees the same numbers.
@@ -274,7 +275,7 @@ middlewares as the app. It is a wire format, not a second data surface.
   `next_days` means `tomorrowStart ≤ dueAt < windowEnd`. `windowEnd` starts the local date after the next `days` dates.
   `later` means `dueAt ≥ windowEnd`. `undated` means no `dueAt`.
   A UI calendar-day task stores local midnight. It stays `due_today` all that day and becomes overdue the next day.
-  This query does not change `my_tasks`, stored deadlines, or legacy data.
+  This query does not change stored deadlines or legacy data.
   Tasks with any directly linked archived company, contact or deal are excluded. No parent cascade applies.
   Each item includes its category, local due date and existing activity entry.
   Each request reads items, category counts and total inside one read-only, repeatable-read transaction.

@@ -249,6 +249,24 @@ describe("a task due today", () => {
 		]);
 	});
 
+	it("is upcoming, not overdue, in my tasks later that day", async () => {
+		setSystemTime(new Date("2026-12-16T20:00:00Z"));
+		await writeWorkspaceTimeZone(db, LOS_ANGELES);
+
+		const names = async (window: "overdue" | "upcoming") =>
+			(await activities.myTasks({ window, limit: 25 }, userId))
+				.map((task) => (task.subject ?? "").replace(` ${suffix}`, ""))
+				.sort();
+
+		expect(await names("overdue")).toEqual([
+			"Task due at midnight in UTC",
+			"Task due yesterday in Los Angeles",
+		]);
+		expect(await names("upcoming")).toEqual([
+			"Task due at midnight in Los Angeles",
+		]);
+	});
+
 	it("gives the timeline the start of today in the workspace zone", async () => {
 		setSystemTime(new Date("2026-12-16T20:00:00Z"));
 		await writeWorkspaceTimeZone(db, LOS_ANGELES);
