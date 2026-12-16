@@ -26,6 +26,7 @@ import { type BulkResult, requireOwner, runBulk } from "../crm/bulk";
 import { blankToNull, normalizeEmail, toCents } from "../crm/values";
 import { InjectDatabase } from "../database/database.constants";
 import { FieldsService } from "../fields/fields.service";
+import { everyTerm } from "../search/search-terms";
 import {
 	activityFacetCounts,
 	activityFilter,
@@ -786,17 +787,12 @@ export class ContactsService {
 	}
 
 	private searchFilter(q: string): Prisma.ContactWhereInput {
-		const term = q.trim();
-		if (!term) return {};
-
-		return {
-			OR: [
-				{ firstName: { contains: term, mode: "insensitive" } },
-				{ lastName: { contains: term, mode: "insensitive" } },
-				{ email: { contains: term, mode: "insensitive" } },
-				{ company: { name: { contains: term, mode: "insensitive" } } },
-			],
-		};
+		return everyTerm<Prisma.ContactWhereInput>(q, (literal) => [
+			{ firstName: { contains: literal, mode: "insensitive" } },
+			{ lastName: { contains: literal, mode: "insensitive" } },
+			{ email: { contains: literal, mode: "insensitive" } },
+			{ company: { name: { contains: literal, mode: "insensitive" } } },
+		]);
 	}
 
 	private companyFilter(
