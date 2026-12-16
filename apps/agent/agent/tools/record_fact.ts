@@ -1,14 +1,15 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import type { Evidence, EvidenceKind } from "../lib/evidence";
+import type { EvidenceKind } from "../lib/evidence";
 import { WEIGHTS } from "../lib/evidence";
 import { FACT_FIELDS, type FactField, recordFact } from "../lib/facts";
 import { focusOn } from "../lib/focus";
+import { withObservedEvidence } from "../lib/observed-evidence";
 import { assertResearchPurpose } from "../lib/session-purpose";
 
 export default defineTool({
 	description:
-		"Record one claim about a contact — title, employer, a profile URL, seniority — together with the evidence for it. The evidence decides whether it is written to the record or offered to a rep as a suggestion. Never invent evidence you did not observe.",
+		"Record one claim about a contact — title, employer, a profile URL, seniority — together with the evidence for it. The evidence decides whether it is written to the record or offered to a rep as a suggestion. Only the code can make a claim VERIFIED: it checks the claim against the profiles get_linkedin_profile and resolve_linkedin_profile matched this session, and against the contact's own emails and meetings. A kind you list yourself is a citation, not proof. Never invent evidence you did not observe.",
 	inputSchema: z.object({
 		contactId: z.string(),
 		field: z
@@ -23,7 +24,7 @@ export default defineTool({
 					kind: z
 						.enum(Object.keys(WEIGHTS) as [EvidenceKind, ...EvidenceKind[]])
 						.describe(
-							"What kind of thing you saw. Use `contradiction` when two sources disagree.",
+							"What kind of thing you saw. Use `contradiction` when two sources disagree. Identity kinds you list are checked by the code; a kind it cannot confirm does not verify the claim.",
 						),
 					detail: z
 						.string()
@@ -49,11 +50,18 @@ export default defineTool({
 		assertResearchPurpose(ctx);
 		focusOn({ contactId: input.contactId });
 
+		const evidence = await withObservedEvidence({
+			contactId: input.contactId,
+			field: input.field,
+			value: input.value,
+			claimed: input.evidence,
+		});
+
 		const result = await recordFact({
 			contactId: input.contactId,
 			field: input.field,
 			value: input.value,
-			evidence: input.evidence as Evidence[],
+			evidence,
 			method: input.method,
 			sourceUrl: input.sourceUrl,
 		});

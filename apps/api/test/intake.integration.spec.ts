@@ -223,4 +223,27 @@ describe("inbound intake", () => {
 		expect(result.status).toBe("suppressed");
 		expect(await contactsFor(`anyone@${domain}`)).toHaveLength(0);
 	});
+
+	it("creates a new active contact when the email belongs to an archived one", async () => {
+		const email = `old@${domain}`;
+		const archived = await db.contact.create({
+			data: { firstName: "Old", email, archivedAt: new Date() },
+			select: { id: true },
+		});
+
+		const result = await intake.submit({ email: email.toUpperCase() }, userId);
+
+		expect(result.status).toBe("accepted");
+		expect(result.created).toBe(true);
+		expect(result.contactId).not.toBe(archived.id);
+
+		const rows = await contactsFor(email);
+		expect(rows).toHaveLength(2);
+		expect(
+			rows.find((row) => row.id === archived.id)?.archivedAt,
+		).not.toBeNull();
+		expect(
+			rows.find((row) => row.id === result.contactId)?.archivedAt,
+		).toBeNull();
+	});
 });

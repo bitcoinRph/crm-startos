@@ -10,6 +10,7 @@ import {
 } from "@crm/validation/sales";
 import { Injectable } from "@nestjs/common";
 import { TRPCError } from "@trpc/server";
+import { AgentTriggerService } from "../agent/agent-trigger.service";
 import { InjectDatabase } from "../database/database.constants";
 import { readSnapshot } from "../database/read-snapshot";
 import { SALES } from "./sales-config";
@@ -37,7 +38,10 @@ export function requireSalesScope(actor: SalesActor, scope: string) {
 
 @Injectable()
 export class SalesService {
-	constructor(@InjectDatabase() private readonly db: Db) {}
+	constructor(
+		@InjectDatabase() private readonly db: Db,
+		private readonly agent: AgentTriggerService,
+	) {}
 
 	async createRequest<T>(actor: SalesActor, raw: T) {
 		requireSalesScope(actor, SALES_SCOPES.write);
@@ -61,7 +65,7 @@ export class SalesService {
 				code: "CONFLICT",
 				message: "Contact revision changed.",
 			});
-		return this.db.salesRequest.create({
+		const request = await this.db.salesRequest.create({
 			data: {
 				id: randomUUID(),
 				idempotencyKey: randomUUID(),
@@ -80,6 +84,8 @@ export class SalesService {
 			},
 			include: { proposal: true },
 		});
+		this.agent.salesRequestQueued();
+		return request;
 	}
 
 	async getRequest(actor: SalesActor, requestId: string) {

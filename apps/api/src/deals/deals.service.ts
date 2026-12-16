@@ -19,6 +19,8 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common";
+import { ACTIVITIES } from "../activities/activities-config";
+import { localMonthDate, localToday } from "../activities/local-day";
 import { AgentTriggerService } from "../agent/agent-trigger.service";
 import { ARCHIVE } from "../archive/archive-config";
 import {
@@ -35,11 +37,14 @@ import {
 import { ConversionService } from "../currency/conversion.service";
 import { InjectDatabase } from "../database/database.constants";
 import { FieldsService } from "../fields/fields.service";
+import { everyTerm, foldTerms, type SearchTerm } from "../search/search-terms";
+import { resolveTimeZone } from "../settings/time-zone";
 import {
 	archivedFilter,
 	countsByKey,
 	FACET_UNASSIGNED,
 	type ListResult,
+	NO_FACETS,
 	type OrderByColumns,
 	ownerFilter,
 	paginate,
@@ -111,9 +116,16 @@ export class DealsService {
 		private readonly fields: FieldsService,
 	) {}
 
-	async list(input: DealListInput) {
-		const filterableFields = await this.fields.filterableFieldsFor("DEAL");
-		const where = this.buildWhere(input, filterableFields);
+	async list(request: DealListInput) {
+		const input = {
+			...request,
+			timeZone: await resolveTimeZone(this.db, request.timeZone),
+		};
+		const [filterableFields, terms] = await Promise.all([
+			this.fields.filterableFieldsFor("DEAL"),
+			foldTerms(this.db, input.q),
+		]);
+		const where = this.buildWhere(input, terms, filterableFields);
 		const { skip, take } = paginate(input);
 
 		const openWhere = { ...where, stage: { in: [...OPEN_DEAL_STAGES] } };
@@ -143,7 +155,9 @@ export class DealsService {
 					},
 				}),
 				this.db.deal.count({ where }),
-				this.facetCounts(input, filterableFields),
+				input.facets === false
+					? NO_FACETS
+					: this.facetCounts(input, terms, filterableFields),
 				this.db.deal.aggregate({
 					where: { AND: [openWhere, this.conversion.countedWhere(base)] },
 					_sum: { baseAmount: true },
@@ -191,9 +205,16 @@ export class DealsService {
 		};
 	}
 
-	async stageValues(input: DealListInput) {
-		const filterableFields = await this.fields.filterableFieldsFor("DEAL");
-		const where = this.buildWhere(input, filterableFields);
+	async stageValues(request: DealListInput) {
+		const input = {
+			...request,
+			timeZone: await resolveTimeZone(this.db, request.timeZone),
+		};
+		const [filterableFields, terms] = await Promise.all([
+			this.fields.filterableFieldsFor("DEAL"),
+			foldTerms(this.db, input.q),
+		]);
+		const where = this.buildWhere(input, terms, filterableFields);
 		const openWhere = { ...where, stage: { in: [...OPEN_DEAL_STAGES] } };
 		const base = await this.conversion.reportingCurrency();
 
@@ -284,7 +305,7 @@ export class DealsService {
 		};
 	}
 
-	async create(input: DealCreateInput) {
+	async create(input: DealCreateInput, options: { closedAt?: Date } = {}) {
 		const stage = input.stage ?? "DEMO_BOOKED";
 		const closed = isClosedStage(stage);
 		const now = new Date();
@@ -306,7 +327,7 @@ export class DealsService {
 						ownerId: input.ownerId,
 						stage,
 						stageChangedAt: now,
-						closedAt: closed ? now : null,
+						closedAt: closed ? (options.closedAt ?? now) : null,
 						amount: fromCents(input.amountCents),
 						currency,
 						...fx,
@@ -398,6 +419,38 @@ export class DealsService {
 					data,
 					select: { id: true, name: true },
 				});
+			});
+		} catch (error) {
+			throw this.translate(error, id);
+		}
+	}
+
+	async restoreFrozenAmount(
+		id: string,
+		values: {
+			amount?: number | null;
+			currency?: string;
+			baseAmount?: number | null;
+			baseCurrency?: string | null;
+			fxRate?: number | null;
+			fxRateAt?: Date | null;
+		},
+	) {
+		try {
+			await this.db.deal.update({
+				where: { id },
+				data: {
+					amount: values.amount,
+					currency:
+						values.currency === undefined
+							? undefined
+							: normalizeCurrency(values.currency),
+					baseAmount: values.baseAmount,
+					baseCurrency: values.baseCurrency,
+					fxRate: values.fxRate,
+					fxRateAt: values.fxRateAt,
+				},
+				select: { id: true },
 			});
 		} catch (error) {
 			throw this.translate(error, id);
@@ -610,6 +663,14 @@ export class DealsService {
 		return { ...updated, changed: true };
 	}
 
+	async setClosedAt(id: string, closedAt: Date) {
+		const { count } = await this.db.deal.updateMany({
+			where: { id, stage: { in: [...CLOSED_DEAL_STAGES] } },
+			data: { closedAt },
+		});
+		return { id, changed: count > 0 };
+	}
+
 	async contactOptions(dealId: string) {
 		const deal = await this.db.deal.findUnique({
 			where: { id: dealId },
@@ -769,24 +830,20 @@ export class DealsService {
 		return deal.company;
 	}
 
-	private searchFilter(q: string): Prisma.DealWhereInput {
-		const term = q.trim();
-		if (!term) return {};
-
-		return {
-			OR: [
-				{ name: { contains: term, mode: "insensitive" } },
-				{ company: { name: { contains: term, mode: "insensitive" } } },
-			],
-		};
+	private searchFilter(terms: SearchTerm[]): Prisma.DealWhereInput {
+		return everyTerm<Prisma.DealWhereInput>(terms, (search) => [
+			{ searchName: { contains: search.folded } },
+			{ company: { searchName: { contains: search.folded } } },
+		]);
 	}
 
 	private buildWhere(
 		input: DealListInput,
+		terms: SearchTerm[],
 		filterableFields: FieldDefinitionWithOptions[],
 	): Prisma.DealWhereInput {
 		const and: Prisma.DealWhereInput[] = [
-			this.searchFilter(input.q),
+			this.searchFilter(terms),
 			archivedFilter(input.archived),
 			...this.fields.fieldFilters(filterableFields, input.fields),
 		];
@@ -807,7 +864,7 @@ export class DealsService {
 		if (input.closing.length > 0) {
 			and.push({
 				OR: input.closing.map((window) =>
-					closingFilter(window as ClosingWindow),
+					closingFilter(window as ClosingWindow, input.timeZone),
 				),
 			});
 		}
@@ -817,10 +874,11 @@ export class DealsService {
 
 	private async facetCounts(
 		input: DealListInput,
+		terms: SearchTerm[],
 		filterableFields: FieldDefinitionWithOptions[],
 	) {
 		const where: Prisma.DealWhereInput = {
-			AND: [this.searchFilter(input.q), archivedFilter(input.archived)],
+			AND: [this.searchFilter(terms), archivedFilter(input.archived)],
 		};
 
 		const [owners, stages, fieldFacets, ...closingCounts] = await Promise.all([
@@ -828,7 +886,9 @@ export class DealsService {
 			this.db.deal.groupBy({ by: ["stage"], where, _count: { _all: true } }),
 			this.fields.filterFacetCounts("DEAL", where, filterableFields),
 			...CLOSING_WINDOWS.map((window) =>
-				this.db.deal.count({ where: { AND: [where, closingFilter(window)] } }),
+				this.db.deal.count({
+					where: { AND: [where, closingFilter(window, input.timeZone)] },
+				}),
 			),
 		]);
 
@@ -884,16 +944,20 @@ export class DealsService {
 	}
 }
 
-function closingFilter(window: ClosingWindow): Prisma.DealWhereInput {
+function closingFilter(
+	window: ClosingWindow,
+	timeZone: string = ACTIVITIES.defaultTimeZone,
+): Prisma.DealWhereInput {
 	const now = new Date();
-	const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-	const startOfNextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-	const startOfMonthAfter = new Date(now.getFullYear(), now.getMonth() + 2, 1);
+	const today = localToday(now, timeZone);
+	const startOfMonth = localMonthDate(now, 0, timeZone);
+	const startOfNextMonth = localMonthDate(now, 1, timeZone);
+	const startOfMonthAfter = localMonthDate(now, 2, timeZone);
 
 	switch (window) {
 		case "overdue":
 			return {
-				expectedCloseDate: { lt: now },
+				expectedCloseDate: { lt: today },
 				stage: { in: [...OPEN_DEAL_STAGES] },
 			};
 		case "this-month":

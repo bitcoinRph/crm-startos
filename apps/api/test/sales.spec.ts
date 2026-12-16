@@ -10,6 +10,7 @@ import {
 	salesRequestInput,
 	validateSalesOperations,
 } from "@crm/validation/sales";
+import { AgentTriggerService } from "../src/agent/agent-trigger.service";
 import {
 	requireSalesScope,
 	SALES_SCOPES,
@@ -175,7 +176,7 @@ function fixture() {
 		$transaction: async (run: (transaction: typeof tx) => Promise<unknown>) =>
 			run(tx),
 	} as unknown as Db;
-	return { state, service: new SalesService(db) };
+	return { state, service: new SalesService(db, new AgentTriggerService(db)) };
 }
 
 describe("sales boundary", () => {
@@ -240,7 +241,7 @@ describe("sales persistence service", () => {
 						},
 					},
 				) as Db;
-				const service = new SalesService(db);
+				const service = new SalesService(db, new AgentTriggerService(db));
 				const key: SalesActor = {
 					kind: "apiKey",
 					userId: "worker",
@@ -299,6 +300,40 @@ describe("sales persistence service", () => {
 		expect(request.status).toBe("PENDING");
 		expect(state.activities).toHaveLength(0);
 		expect(state.contact.title).toBe("Old");
+	});
+	it("pokes the agent dispatch once a request is queued", async () => {
+		const posted: string[] = [];
+		const agent = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch(request) {
+				posted.push(`${request.method} ${new URL(request.url).pathname}`);
+				return new Response(null, { status: 202 });
+			},
+		});
+		const savedSecret = process.env.AGENT_BRIDGE_SECRET;
+		const savedUrl = process.env.AGENT_URL;
+		process.env.AGENT_BRIDGE_SECRET = "sales-poke-secret";
+		process.env.AGENT_URL = agent.url.origin;
+		try {
+			const { service } = fixture();
+			await expect(
+				service.createRequest(actor, {
+					...input,
+					expectedUpdatedAt: "2020-01-01T00:00:00.000Z",
+				}),
+			).rejects.toThrow("revision");
+			await service.createRequest(actor, input);
+			for (let tries = 0; tries < 200 && posted.length === 0; tries += 1)
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			expect(posted).toEqual(["POST /internal/crm/dispatch"]);
+		} finally {
+			if (savedSecret === undefined) delete process.env.AGENT_BRIDGE_SECRET;
+			else process.env.AGENT_BRIDGE_SECRET = savedSecret;
+			if (savedUrl === undefined) delete process.env.AGENT_URL;
+			else process.env.AGENT_URL = savedUrl;
+			agent.stop(true);
+		}
 	});
 	it("rejects stale creation and read-only writes", async () => {
 		const { service } = fixture();

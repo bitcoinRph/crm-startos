@@ -25,7 +25,7 @@ See `docs/local-inference.md` for the complete mode and session contract.
 - Settings show local limits in local mode and the original catalog in legacy mode.
 - The verified Ollama versions live in `lib/inference/config.ts`, nowhere else.
 - A user who connected Codex and chose a model gets the research chat on Codex in every mode. The binding is per conversation and per user. See `docs/codex.md`.
-- The dispatch tick runs `lib/sales-worker.ts`, which processes sales requests on the `crm-ollama` and `crm-codex` profiles. It decides nothing about the CRM: every result is a proposal a human approves.
+- The dispatch tick and the dispatch poke run `lib/sales-worker.ts`, which processes sales requests on the `crm-ollama` and `crm-codex` profiles. A new sales request pokes at once, and overlapping drains collapse like `drainAll`. It decides nothing about the CRM: every result is a proposal a human approves.
 
 ## Owner-requested company briefs
 
@@ -108,6 +108,14 @@ record points at our copy. Lives in
 | **Visible** | `brand`, `portrait` | Directly — no `receive`, no model | 60, six at a time |
 | **Research** | everything else | One eve session per row | 12 |
 
+**The research lane needs the Gateway model.** When `CRM_INFERENCE_MODE` is not
+`LEGACY_GATEWAY`, `runResearchLane` starts a session only for a task whose
+`requestedById` names a user with an active Codex connection. It closes every other
+claimed task and settles its record to `SKIPPED` with the reason in
+`DISPATCH.research.noModel`. A person who asks for research (`contacts.enrich`, bulk
+enrich, MCP `enrich_contact`) is the requester. Automatic work has no requester.
+`taskAuth` adds `requestedBy`, and only the app runtime principal may bind it (`lib/model.ts`).
+
 **Neither visible kind has anything to decide**, and through a session they queued
 behind sixty LLM runs for 25 minutes (`test/lanes.integration.spec.ts`). **The row says
 what the work is; the lane only says whether it needs a conversation.**
@@ -145,6 +153,19 @@ it after writing any `AgentTask`.
   retired by `retireExhausted` after `MAX_ATTEMPTS`. A session id that never
   reaches the row after `research.link.attempts` raises `unlinkedSessions` in
   health, so a task running under a session nobody recorded is visible.
+- **A failed research attempt comes back soon, not after the lease.** A start that
+  rejects, `turn.failed` and `session.failed` call `releaseForRetry` (`lib/tasks.ts`):
+  the lease clears and `dueAt` moves out by `research.retry.backoffMs` for that
+  attempt (1, 5, 15 minutes). A session that is still running keeps the 30-minute
+  lease. `MAX_ATTEMPTS` and `retireExhausted` are unchanged, so the last failure
+  retires on the next tick.
+- **Only the current turn's failure counts.** `taskAuth` sends the `attempt`. `turn.failed`
+  acts only when that attempt is the row's `attempts`; `session.failed` acts only when
+  its session is the row's `sessionId`, which `claimDue` clears on every claim. A late
+  failure from an older attempt changes nothing.
+- **A failed turn wins over the `session.waiting` that follows it.** The release writes
+  `failedAttempt`. `session.waiting` for that attempt leaves the task waiting for its
+  retry instead of closing it as ran. A successful turn still closes it.
 - **`AGENT_BRIDGE_SECRET` unset refuses rather than opens.**
 
 ### `POST /internal/crm/verify-key`
@@ -235,6 +256,23 @@ report what they *observed* (`crm.signature-block`, `github.account-identity`) a
 `lib/evidence.ts` prices it. A model asked to grade its own certainty will, and will be
 wrong in the direction that looks useful.
 
+- **The code decides primary evidence, never the model.** `scoreEvidence` counts a
+  primary kind only when it carries `observed: true`. Only code sets it:
+  `lib/observed-evidence.ts` for `record_fact` and `identify_contact`, and
+  `lib/socials.ts` for GitHub. It attaches a primary kind only when the value is
+  what the source states — a profile the session's LinkedIn verdict matched to the
+  contact's own address, a message from that address, or an accepted invite. A
+  model-listed primary kind is stored as a citation and caps at `PROBABLE`.
+- **The verdict checks the CRM's company, not the model's.** `observeProfile` loads
+  the contact by address and judges the profile against its stored company name and
+  domain. The model's `companyName` and `companyDomain` only steer the search.
+- **Only the sender's own words count.** A message body loses quoted `>` lines and
+  everything after a reply header before it is searched. The header patterns live in
+  `lib/observed-evidence-config.ts`.
+- **Identity matching compares whole names, never parts of them.** In `lib/names.ts`,
+  a handle matches only when it equals a form of the name, and it needs three or more
+  characters. A company matches only on its whole name without a legal suffix, or on
+  its domain. A substring or a prefix is how a colleague gets filed as the contact.
 - **`lib/facts.ts` is the only write path to a contact's fields.** Applies at
   `VERIFIED`, proposes below it, and enforces three things a prompt cannot: never
   overwrite a human, never re-offer a dismissal, never write without a primary source.

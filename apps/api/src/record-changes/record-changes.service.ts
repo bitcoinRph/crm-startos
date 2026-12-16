@@ -76,6 +76,10 @@ const dealRevert = z
 		ownerId: z.string(),
 		amount: z.number().nullable(),
 		currency: z.string(),
+		baseAmount: z.number().nullable(),
+		baseCurrency: z.string().nullable(),
+		fxRate: z.number().nullable(),
+		fxRateAt: timestamp,
 		expectedCloseDate: timestamp,
 		stage: z.enum(DealStage),
 		closedAt: timestamp,
@@ -86,7 +90,7 @@ const dealRevert = z
 	.refine(
 		(values) =>
 			values.stage !== undefined ||
-			(values.closedAt === undefined && values.closedReason === undefined),
+			(values.closedAt !== null && values.closedReason === undefined),
 	);
 
 const currentRows = z.array(z.object({ row: changeValues }));
@@ -318,12 +322,37 @@ export class RecordChangesService {
 			closedAt,
 			closedReason,
 			amount,
+			currency,
+			baseAmount,
+			baseCurrency,
+			fxRate,
+			fxRateAt,
 			expectedCloseDate,
 			...rest
 		} = revert.plan;
 		const update: DealUpdateInput = { ...rest };
-		if (amount !== undefined)
-			update.amountCents = amount === null ? null : Math.round(amount * 100);
+		const frozen =
+			baseAmount !== undefined ||
+			baseCurrency !== undefined ||
+			fxRate !== undefined ||
+			fxRateAt !== undefined;
+		if (frozen) {
+			await this.deals.restoreFrozenAmount(recordId, {
+				amount,
+				currency,
+				baseAmount,
+				baseCurrency,
+				fxRate,
+				fxRateAt:
+					fxRateAt === undefined || fxRateAt === null
+						? fxRateAt
+						: new Date(fxRateAt),
+			});
+		} else {
+			if (currency !== undefined) update.currency = currency;
+			if (amount !== undefined)
+				update.amountCents = amount === null ? null : Math.round(amount * 100);
+		}
 		if (expectedCloseDate !== undefined)
 			update.expectedCloseDate = expectedCloseDate;
 		if (Object.keys(update).length) await this.deals.update(recordId, update);
@@ -333,6 +362,8 @@ export class RecordChangesService {
 				actingUserId,
 				closedAt ? new Date(closedAt) : undefined,
 			);
+		else if (closedAt)
+			await this.deals.setClosedAt(recordId, new Date(closedAt));
 		if (archivedAt === null) await this.deals.restore(recordId);
 		if (archivedAt) await this.deals.archive(recordId);
 	}

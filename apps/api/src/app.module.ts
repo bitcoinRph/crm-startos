@@ -28,6 +28,7 @@ import { IntakeModule } from "./intake/intake.module";
 import { LoggingModule } from "./logging/logging.module";
 import { logAuthRoute } from "./logging/request-logger.middleware";
 import { MailboxModule } from "./mailbox/mailbox.module";
+import { McpModule } from "./mcp/mcp.module";
 import { MicrosoftModule } from "./microsoft/microsoft.module";
 import { RecordChangesModule } from "./record-changes/record-changes.module";
 import { SalesModule } from "./sales/sales.module";
@@ -89,6 +90,7 @@ import { WorkspaceModule } from "./workspace/workspace.module";
 		IntakeModule,
 		SalesModule,
 		RecordChangesModule,
+		McpModule,
 	],
 })
 export class AppModule {}

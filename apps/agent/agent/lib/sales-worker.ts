@@ -13,6 +13,7 @@ import type { CodexFetch } from "./codex/oauth";
 import { type CodexBinding, codexBindingFor } from "./codex/selection";
 import { DISPATCH } from "./dispatch-config";
 import { parseLocalConfig } from "./inference/local";
+import { collapsing } from "./pool";
 import {
 	extractionOutput,
 	type SalesExtractionModel,
@@ -144,17 +145,17 @@ export async function processClaimedSalesRequest(
 	}
 }
 
-export async function drainSalesRequests(
-	transport: CodexFetch = fetch,
-): Promise<void> {
-	try {
-		for (const request of await claimSalesRequests())
-			await processClaimedSalesRequest(request, transport);
-	} catch (error) {
-		console.error(
-			`[sales] could not drain sales requests: ${
-				error instanceof Error ? error.message : String(error)
-			}`,
-		);
-	}
-}
+export const drainSalesRequests = collapsing(
+	async (transport: CodexFetch = fetch): Promise<void> => {
+		try {
+			for (const request of await claimSalesRequests())
+				await processClaimedSalesRequest(request, transport);
+		} catch (error) {
+			console.error(
+				`[sales] could not drain sales requests: ${
+					error instanceof Error ? error.message : String(error)
+				}`,
+			);
+		}
+	},
+);

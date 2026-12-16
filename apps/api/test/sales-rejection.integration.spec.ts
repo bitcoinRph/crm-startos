@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { db } from "@crm/db";
 import { SalesRequestStatus } from "@crm/db/enums";
 import { approvedSalesProfile } from "@crm/validation/sales";
+import { AgentTriggerService } from "../src/agent/agent-trigger.service";
 import { type SalesActor, SalesService } from "../src/sales/sales.service";
 
 const suffix = process.env.TEST_RUN_ID ?? "sales-rejection-spec";
@@ -27,7 +28,7 @@ const agentKey: SalesActor = {
 	scopes: ["sales:read", "sales:proposal:write"],
 };
 
-const service = new SalesService(db);
+const service = new SalesService(db, new AgentTriggerService(db));
 const requestIds: string[] = [];
 
 async function cleanUp() {

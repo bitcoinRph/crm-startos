@@ -3,6 +3,7 @@ import {
 	MIN_ARCHIVE_RETENTION_DAYS,
 } from "@crm/db/settings";
 import { z } from "zod";
+import { timeZoneInput } from "../activities/activities.contracts";
 
 export const catalogModelOutput = z.object({
 	id: z.string(),
@@ -41,6 +42,18 @@ export const archiveRetentionOutput = z.object({
 });
 
 export type ArchiveRetentionSettings = z.infer<typeof archiveRetentionOutput>;
+
+export const workspaceTimeZoneOutput = z.object({
+	timeZone: z.string().nullable(),
+	effective: z.string(),
+	canManage: z.boolean(),
+});
+
+export type WorkspaceTimeZoneSettings = z.infer<typeof workspaceTimeZoneOutput>;
+
+export const setWorkspaceTimeZoneInput = z.object({
+	timeZone: timeZoneInput,
+});
 
 export const setAgentModelInput = z.object({
 	modelId: z.string().trim().min(1).max(200).nullable(),

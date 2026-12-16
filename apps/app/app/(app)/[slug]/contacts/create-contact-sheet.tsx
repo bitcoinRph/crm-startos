@@ -23,11 +23,12 @@ import {
 	SheetTrigger,
 } from "@crm/ui/components/sheet";
 import { Spinner } from "@crm/ui/components/spinner";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { parseAsBoolean, useQueryState } from "nuqs";
 import { type ComponentProps, Suspense, useId, useState } from "react";
 import { toast } from "sonner";
 import { CompanyPicker } from "@/components/crm/company-picker";
+import { OwnerOptions } from "@/components/crm/owner-options";
 import { useOpenRecord } from "@/components/crm/record-sheet/record-stack";
 import { SEARCH_PARAM } from "@/lib/search-param-keys";
 import { useCrmCache } from "@/lib/trpc/cache";
@@ -72,8 +73,6 @@ function CreateContactForm({ companyId }: { companyId?: string }) {
 	const lastNameId = useId();
 	const emailId = useId();
 	const titleId = useId();
-
-	const users = useQuery(trpc.users.list.queryOptions());
 
 	const create = useMutation(
 		trpc.contacts.create.mutationOptions({
@@ -184,11 +183,7 @@ function CreateContactForm({ companyId }: { companyId?: string }) {
 								</SelectTrigger>
 								<SelectContent>
 									<SelectItem value={NONE}>Unassigned</SelectItem>
-									{(users.data ?? []).map((user) => (
-										<SelectItem key={user.id} value={user.id}>
-											{user.name}
-										</SelectItem>
-									))}
+									<OwnerOptions />
 								</SelectContent>
 							</Select>
 						</Field>

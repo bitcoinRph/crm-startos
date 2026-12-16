@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { db } from "@crm/db";
+import { parseCsv } from "../src/crm/csv";
 import { CSV_COLUMNS } from "../src/csv/csv-columns";
 import { CsvExportService } from "../src/csv/csv-export.service";
 import { FieldsService } from "../src/fields/fields.service";
@@ -231,6 +232,30 @@ describe("exporting deals", () => {
 		expect(line).toContain(`,${ownerEmail},`);
 		expect(line.endsWith(",2027-12-01")).toBe(true);
 		expect(result.csv).not.toContain(`Archived deal ${suffix}`);
+	});
+
+	it("writes the close date of a closed deal and leaves an open one blank", async () => {
+		const closed = await db.deal.create({
+			data: {
+				name: `Closed ${suffix}`,
+				companyId,
+				ownerId: userId,
+				stage: "CLOSED_WON",
+				closedAt: new Date("2024-03-15T00:00:00.000Z"),
+			},
+		});
+		const result = await exporter.export("deals");
+		const [header = ""] = result.csv.split("\r\n");
+		const cells = header.split(",");
+		const closedAt = cells.indexOf("closedAt");
+
+		expect(closedAt).toBeGreaterThan(-1);
+		const closedCells = parseCsv(result.csv).find(
+			(row) => row[0] === closed.id,
+		);
+		const openCells = parseCsv(result.csv).find((row) => row[0] === dealId);
+		expect(closedCells?.[closedAt]).toBe("2024-03-15");
+		expect(openCells?.[closedAt]).toBe("");
 	});
 });
 

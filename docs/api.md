@@ -151,6 +151,25 @@ self-hoster's admin cannot redeploy.
   Only `check-types` and `dev` run it. If the app cannot see a new procedure, it has
   not run.
 
+## One workspace time zone
+
+- **The workspace has one time zone**, `AppSetting.timeZone`, read through
+  `readWorkspaceTimeZone` and resolved by `resolveTimeZone`: the caller's explicit
+  `timeZone`, else the workspace zone, else `UTC`.
+- **Months, "this month", the dashboard trend and date-only due dates use it.** This
+  covers `dashboard.summary`, the `deals.list` closing facet and `deals.stageValues`.
+  A deal is overdue only when its close date is before today in that zone.
+- **A task is overdue only when its `dueAt` is before the start of today in that
+  zone.** A task due at any time today is due today, not overdue. The dashboard's
+  `overdueTasks` uses it, and so does `activities.myTasks` (`my_tasks`): its
+  `overdue` window is before that start and `upcoming` is from it. `activities.timeline` returns `todayStart`, and the
+  timeline marks a task overdue against it, so the browser never decides the day.
+- **The web app never sends `timeZone`.** The server prefetch and the client then share
+  one query key, and an AI agent calling `dashboard_summary` sees the same numbers.
+- **Only an owner or an admin sets it**, with `settings.setWorkspaceTimeZone`, the same
+  rule as the reporting currency. `WorkspaceTimeZoneSync` sets it once from the browser
+  when it is unset.
+
 ## The OpenAPI document is built at runtime, not committed
 
 `GET /openapi.json` serves one document: Nest's own controllers plus a REST bridge
@@ -220,6 +239,14 @@ middlewares as the app. It is a wire format, not a second data surface.
 - **Not every procedure belongs in the list.** Bulk operations, purges, API-key
   management, SSO and tracking settings stay out. Adding a tool is one entry in
   `mcp-tools.ts`; adding a destructive one is a review question.
+- **An agent archives; it never deletes.** `archive_contact`, `archive_company` and `archive_deal` call the per-record `archive` procedures, and `restore_*` calls `restore`. They need `crm:write`, like the web, and their descriptions say that archive is reversible. Each takes one `id`. No tool calls `purge` or `bulkPurge`, and every key is denied both, so a human deletes forever.
+- **The bridge rejects unknown arguments.** A key that is not in the tool's input schema, at the top level or inside a nested object that lists its properties, returns an MCP error that names it and lists the allowed ones. `fixed` in `mcp-tools.ts` forces a value and hides it from the schema: the `list_*` tools force `facets: false`, so agents get no facet counts and the services run no facet queries; `search_crm` forces `requireMinimum` so a query under `SEARCH.quick.minLength` fails. `defaults` fills a missing value: `export_csv` gets `CSV.export.agent.defaultRows`, and `limit` is capped at `CSV.export.agent.maxRows`.
+- **A create tool takes an optional `idempotencyKey`.** `create_contact`, `create_company`, `create_deal`, `log_activity`, `sales_create_request` and `intake_submit` have `idempotent: true` in `mcp-tools.ts`. The bridge adds the property to their schema and removes it before it calls the procedure, so the tRPC contracts and the web app do not change.
+  The first call with a key claims a `mcpIdempotencyKey` row: the caller (the API key id, or the user id for a cookie session), the key, the tool name and a SHA-256 hash of the canonical arguments. A unique constraint on caller and key lets only one call claim it.
+  The successful result text goes into the row. A repeat with the same tool and arguments returns that text and writes nothing. A concurrent repeat waits for the result, up to `MCP.idempotency.waitMs`, then returns `CONFLICT`.
+  The same key with other arguments or another tool returns `CONFLICT` and writes nothing. A failed call deletes its claim, so a retry with the same key runs again.
+  Settings are in `src/mcp/mcp-config.ts`: the key length, the TTL (24 hours), and the claim lease. A claim that has no result after the lease is taken over. An expired key is replaced on its next use, and the archive prune deletes expired rows.
+  A call with a key checks the key once more for its id, so it makes three rate-limit checks, not two. Keys are per caller: two API keys that send the same `idempotencyKey` make two records.
 - **Tool discovery follows enforcement.** `tools/list` filters by the key's stored permissions.
   Sales tools also require every scope that their router enforces.
   A cookie session sees the full allow-list. `tools/call` still checks every call.
@@ -227,6 +254,9 @@ middlewares as the app. It is a wire format, not a second data surface.
   Discovery and calls use that key's owner and permissions. No new mismatch rule changes this contract.
 - **`search_crm` returns active records only.** Companies match name or domain; contacts match name or email; deals match name.
   Each kind returns at most five substring matches. The same filter applies to quick search (⌘K).
+  Names match without accents or case: "Jose" finds "José", and "Muller" finds "Müller".
+  The `searchName` column holds `crm_search_fold(name)`. A trigger sets it when the name changes.
+  `foldTerms` folds the query with the same SQL function. Email and domain still match as typed.
   Use the Archived view for archived records. The filter checks each row, without a parent cascade.
 - **`resolve_customer` is exact lookup, not identity inference.** Pass exactly one email or domain.
   Use `search_crm` for names. Existing `get_*` tools cover record IDs.
@@ -250,12 +280,12 @@ middlewares as the app. It is a wire format, not a second data surface.
   Explicit timestamps and cursor timestamps use the same range. Unsupported instants return `BAD_REQUEST`.
   Timestamp strings and IANA names each accept at most 64 characters.
   Ordered boundaries satisfy `todayStart ≤ asOf < tomorrowStart ≤ windowEnd`. Invalid boundaries return `BAD_REQUEST` before database reads.
-  Boundaries use local date starts, including daylight-saving transitions. Categories compare stored instants, not calendar-day intentions.
-  `overdue` means `dueAt < asOf`. `due_today` means the remaining day: `asOf ≤ dueAt < tomorrowStart`.
+  Boundaries use local date starts, including daylight-saving transitions. Categories compare stored instants with those starts.
+  `overdue` means `dueAt < todayStart`. `due_today` means the whole local day: `todayStart ≤ dueAt < tomorrowStart`.
   `next_days` means `tomorrowStart ≤ dueAt < windowEnd`. `windowEnd` starts the local date after the next `days` dates.
   `later` means `dueAt ≥ windowEnd`. `undated` means no `dueAt`.
-  A UI calendar-day task stores local midnight. It becomes overdue once that instant passes.
-  This query does not change `my_tasks`, the dashboard, stored deadlines, or legacy data.
+  A UI calendar-day task stores local midnight. It stays `due_today` all that day and becomes overdue the next day.
+  This query does not change stored deadlines or legacy data.
   Tasks with any directly linked archived company, contact or deal are excluded. No parent cascade applies.
   Each item includes its category, local due date and existing activity entry.
   Each request reads items, category counts and total inside one read-only, repeatable-read transaction.
@@ -323,8 +353,9 @@ The `intake` key profile holds `intake:write` and nothing else, so a key pasted 
 third-party handler can create leads but cannot read or change the CRM.
 `crm_integration` and legacy keys can also call it. The MCP tool is `intake_submit`.
 
-- **The email is the identity.** It goes through `normalizeEmail`. An existing contact,
-  archived or not, is reused and gets one more note. A new one has `source` `INTAKE`.
+- **The email is the identity.** It goes through `normalizeEmail`. An existing active
+  contact is reused and gets one more note. An archived contact never matches, so the lead
+  becomes a new active contact. A new one has `source` `INTAKE`.
 - **A suppressed address or domain creates nothing.** The answer is `status: "suppressed"`
   with no contact id. Unlike `contacts.create`, intake never clears a suppression.
 - **A new contact queues the agent.** `AgentTriggerService.contactCreated` writes the
@@ -377,13 +408,21 @@ third-party handler can create leads but cannot read or change the CRM.
   address to company — so a caller ignorant of the rule still cannot create one.
   `.calendar.google.com` covers shared calendars, rooms and ICS feeds.
 - **Matches the host, never a substring** — `calendar.acme.com` is a real company.
+- **A subdomain address joins its parent company.** `companyForDomain` and
+  `MailboxMatchService` look for an active company on the host, then on each parent
+  host down to the registrable domain (`registrableDomain`, suffixes in
+  `companies/domain-config.ts`). The closest one wins. With no match, the company gets
+  the full host. The free-mail filter reads the registrable domain, so
+  `sub.gmail.com` and `gmail.co.uk` file nothing.
 - **`isMachineAddress` also catches opaque local parts** (24 hex chars, UUIDs),
   deliberately narrow: a false positive is a real customer never filed.
 - **It leaves no row** — a rep may still type these into quick-add; only the *inbox*
   is barred from deciding. `syncAttendees` filters the same addresses beside
   `attendee.resource`.
-- **`isAutomatedAddress` is a separate list about the local part** (`sales@`,
-  `noreply@`), which is why `support@acme.com` never becomes a lead.
+- **`isAutomatedAddress` is a separate list about the local part**, for machine
+  senders only (`noreply@`, `mailer-daemon@`, `bounces@`, `notifications@`). A shared
+  inbox such as `info@`, `sales@` or `support@` is a person: a small customer often
+  writes from one, so it becomes a contact and a company.
 
 ## People on a deal
 
@@ -483,7 +522,9 @@ import, mail sync, the agent and raw SQL included.
 - **Only real changes are rows.** An update stores the changed columns only, minus
   the bookkeeping columns the trigger is created with (`updatedAt`,
   `lastActivityAt`, enrichment status, the deal's `stageChangedAt` and exchange-rate
-  columns). A create stores the operation, not the values. A custom-field insert or
+  columns). A deal update that changes `amount` or `currency` also stores
+  `baseAmount`, `baseCurrency`, `fxRate` and `fxRateAt`, so an undo can restore the
+  frozen rate. A create stores the operation, not the values. A custom-field insert or
   delete is an update of that field's value, with `fieldId` set.
 - **A purge forgets the record.** Deleting a company, contact or deal deletes its
   ledger rows in the same statement. A field-value delete cascaded from a purged
@@ -497,8 +538,11 @@ import, mail sync, the agent and raw SQL included.
 - **`recordChanges.revert` is for a person only.** Every key is denied
   (`HUMAN_ONLY_PROCEDURE`). It undoes through the services (`update` with the
   record's fields or one custom field, `archive`/`restore`, `setStage` with the
-  original `closedAt`), so normalisation, exchange rates and events run as for any
-  edit. Undoing a create archives the record; purge stays a separate, human step.
+  original `closedAt`, or `setClosedAt` when only the close date of a closed deal
+  changed), so normalisation and events run as for any edit. An undo of an
+  amount or currency edit writes the stored `fxRate`, `fxRateAt` and `baseAmount` back
+  with the amount (`restoreFrozenAmount`), and never takes today's rate. A change made
+  before the ledger stored those columns is re-rated at the current rate. Undoing a create archives the record; purge stays a separate, human step.
 - **An undo cannot overwrite a newer edit.** It runs inside
   `runWithChangeExpectation`, which the pool sends as `crm.expect`: the change's
   `after` values. The trigger refuses, in the same statement and under the row
@@ -537,7 +581,7 @@ export is a plain query, and an agent can call it too.
   - contacts: `id, firstName, lastName, email, phone, title, linkedinUrl, twitterUrl,
     githubUrl, companyDomain, companyName, ownerEmail, source, createdAt`
   - deals: `id, name, description, companyDomain, companyName, stage, closedReason, amount,
-    currency, expectedCloseDate, ownerEmail, createdAt`
+    currency, expectedCloseDate, closedAt, ownerEmail, createdAt`
 - **A deal `amount` is in major units** (`1234.50`) beside its `currency`. `baseAmount`
   never leaves, because it is derived (`docs/currency.md`).
 - **Custom fields are written as people read them.** A SELECT is its option label, a
@@ -563,9 +607,15 @@ Always send `dryRun: true` first. It reads and plans, and it writes nothing.
     `Website URL`, `Phone Number`, `Country/Region`, `LinkedIn Company Page`; contacts
     `First Name`, `Last Name`, `Email Address`, `Phone Number`, `Job Title`,
     `Company Domain Name`, `Company Name`, `Associated Company`; deals `Deal Name`,
-    `Deal Description`, `Deal Stage`, `Close Date`, `Company Domain Name`, `Company Name`,
-    `Associated Company`. `Email`, `Phone`, `Industry`, `City`, `Amount` and the like
+    `Deal Description`, `Deal Stage`, `Close Date` (the expected close date), `Closed Date`
+    (`closedAt`), `Company Domain Name`, `Company Name`, `Associated Company`. `Email`, `Phone`, `Industry`, `City`, `Amount` and the like
     already match a column.
+  - **`closedAt` is the date a deal closed.** It is read when a deal is created in a
+    closed stage and when an update moves a deal to a closed stage, so imported history
+    keeps its real dates. A malformed date is a row error. A date in the future on a
+    closed stage is a row error. It is ignored for an open stage. A row that keeps a
+    deal in its closed stage writes a different `closedAt` through
+    `DealsService.setClosedAt`, so the ledger records it.
   - **Stages** are the `DealStage` names or their words, in any case: `Closed won`,
     `CLOSED_WON`, `Unqualified`. A stage the CRM does not have is a row error.
 - **Rows are validated with Zod.** A bad row is a line in `errors` with its row number

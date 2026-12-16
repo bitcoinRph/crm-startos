@@ -139,6 +139,7 @@ export class AgentTriggerService {
 		contactId: string,
 		reason: string,
 		required = false,
+		requestedById?: string,
 	): Promise<boolean> {
 		return this.enqueue(
 			{
@@ -147,6 +148,7 @@ export class AgentTriggerService {
 				reason,
 				priority: PRIORITY.identify,
 				budget: 4,
+				requestedById,
 			},
 			required,
 		);
@@ -356,6 +358,10 @@ export class AgentTriggerService {
 		});
 	}
 
+	salesRequestQueued(): void {
+		this.poke();
+	}
+
 	builderConversationQueued(): void {
 		this.pokeRoute("/internal/crm/builder-dispatch");
 	}
@@ -482,6 +488,7 @@ export class AgentTriggerService {
 			budget: number;
 			payload?: Prisma.InputJsonValue;
 			subject?: { path: string[]; value: string };
+			requestedById?: string;
 		},
 		required = false,
 		client?: Prisma.TransactionClient,
@@ -516,6 +523,7 @@ export class AgentTriggerService {
 						budget: task.budget,
 						dueAt: new Date(),
 						payload: task.payload ?? undefined,
+						requestedById: task.requestedById ?? null,
 					},
 				});
 				return true;

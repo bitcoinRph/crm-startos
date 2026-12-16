@@ -43,3 +43,48 @@ export function localDayStart(date: string, timeZone: string): Date {
 	}
 	return new Date(low);
 }
+
+function monthFirstDay(
+	instant: Date,
+	offset: number,
+	timeZone: string,
+): string {
+	const date = localDateAt(instant, timeZone);
+	const first = new Date(
+		Date.UTC(
+			Number(date.slice(0, 4)),
+			Number(date.slice(5, 7)) - 1 + offset,
+			1,
+		),
+	);
+	return first.toISOString().slice(0, 10);
+}
+
+export function localMonthStart(
+	instant: Date,
+	offset: number,
+	timeZone: string,
+): Date {
+	return localDayStart(monthFirstDay(instant, offset, timeZone), timeZone);
+}
+
+export function localMonthDate(
+	instant: Date,
+	offset: number,
+	timeZone: string,
+): Date {
+	return new Date(`${monthFirstDay(instant, offset, timeZone)}T00:00:00Z`);
+}
+
+export function localMonthKey(instant: Date, timeZone: string): number {
+	const date = localDateAt(instant, timeZone);
+	return Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+}
+
+export function localTodayStart(instant: Date, timeZone: string): Date {
+	return localDayStart(localDateAt(instant, timeZone), timeZone);
+}
+
+export function localToday(instant: Date, timeZone: string): Date {
+	return new Date(`${localDateAt(instant, timeZone)}T00:00:00Z`);
+}

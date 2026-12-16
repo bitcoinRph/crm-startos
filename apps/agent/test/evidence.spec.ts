@@ -7,13 +7,21 @@ import {
 } from "../agent/lib/evidence";
 
 const of = (...kinds: Evidence["kind"][]): Evidence[] =>
-	kinds.map((kind) => ({ kind, detail: `saw ${kind}` }));
+	kinds.map((kind) => ({ kind, detail: `saw ${kind}`, observed: true }));
 
 describe("scoreEvidence", () => {
 	it("writes a fact when a primary source names them", () => {
 		const scored = scoreEvidence(of("profile.email-match"));
 		expect(scored.band).toBe("VERIFIED");
 		expect(scored.hasPrimary).toBe(true);
+	});
+
+	it("never verifies a primary kind the code did not observe", () => {
+		const scored = scoreEvidence([
+			{ kind: "profile.email-match", detail: "the model says so" },
+		]);
+		expect(scored.hasPrimary).toBe(false);
+		expect(scored.band).toBe("PROBABLE");
 	});
 
 	it("treats our own mailbox as primary evidence", () => {

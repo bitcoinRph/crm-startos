@@ -50,6 +50,8 @@ model User {
 
   apiKeys Apikey[]
 
+  requestedAgentTasks AgentTask[] @relation("AgentTaskRequester")
+
   codexConnection  CodexConnection?
   codexDeviceLogin CodexDeviceLogin?
 
@@ -284,6 +286,7 @@ enum AgentResponseRating {
 model Company {
   id          String  @id @default(cuid())
   name        String
+  searchName  String?
   domain      String?
   website     String?
   description String?
@@ -341,6 +344,9 @@ model Company {
   @@index([name])
   @@index([lastActivityAt])
   @@index([archivedAt])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "company_name_trgm_idx")
+  @@index([searchName(ops: raw("gin_trgm_ops"))], type: Gin, map: "company_searchName_trgm_idx")
+  @@index([domain(ops: raw("gin_trgm_ops"))], type: Gin, map: "company_domain_trgm_idx")
   @@map("company")
 }
 
@@ -381,6 +387,7 @@ model Contact {
   id          String  @id @default(cuid())
   firstName   String
   lastName    String?
+  searchName  String?
   email       String?
   phone       String?
   title       String?
@@ -428,6 +435,10 @@ model Contact {
   @@index([ownerId])
   @@index([lastActivityAt])
   @@index([archivedAt])
+  @@index([firstName(ops: raw("gin_trgm_ops"))], type: Gin, map: "contact_firstName_trgm_idx")
+  @@index([lastName(ops: raw("gin_trgm_ops"))], type: Gin, map: "contact_lastName_trgm_idx")
+  @@index([searchName(ops: raw("gin_trgm_ops"))], type: Gin, map: "contact_searchName_trgm_idx")
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "contact_email_trgm_idx")
   @@map("contact")
 }
 
@@ -501,9 +512,10 @@ model AgentTask {
   reason  String
   payload Json?
 
-  priority Int @default(0)
-  budget   Int @default(4)
-  attempts Int @default(0)
+  priority      Int  @default(0)
+  budget        Int  @default(4)
+  attempts      Int  @default(0)
+  failedAttempt Int?
 
   dueAt       DateTime
   leasedUntil DateTime?
@@ -514,6 +526,9 @@ model AgentTask {
   outcome    String?
 
   subject String?
+
+  requestedById String?
+  requestedBy   User?   @relation("AgentTaskRequester", fields: [requestedById], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
 
@@ -945,6 +960,7 @@ model Deal {
   id            String              @id @default(cuid())
   conversations AgentConversation[]
   name          String
+  searchName    String?
   description   String?
   companyId     String
   company       Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -981,6 +997,8 @@ model Deal {
   @@index([baseAmount])
   @@index([currency])
   @@index([archivedAt])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "deal_name_trgm_idx")
+  @@index([searchName(ops: raw("gin_trgm_ops"))], type: Gin, map: "deal_searchName_trgm_idx")
   @@map("deal")
 }
 
@@ -1334,6 +1352,8 @@ model AppSetting {
   contextDevApiKey String?
 
   reportingCurrency String?
+
+  timeZone String?
 
   ratesRefreshedAt DateTime?
 
@@ -1755,4 +1775,19 @@ model RecordChange {
   @@index([actorKind, actorId, createdAt])
   @@index([createdAt])
   @@map("recordChange")
+}
+
+model McpIdempotencyKey {
+  id        String   @id @default(cuid())
+  caller    String
+  key       String
+  tool      String
+  argsHash  String
+  result    String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@unique([caller, key])
+  @@index([expiresAt])
+  @@map("mcpIdempotencyKey")
 }
