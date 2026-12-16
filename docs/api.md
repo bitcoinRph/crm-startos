@@ -159,6 +159,11 @@ self-hoster's admin cannot redeploy.
 - **Months, "this month", the dashboard trend and date-only due dates use it.** This
   covers `dashboard.summary`, the `deals.list` closing facet and `deals.stageValues`.
   A deal is overdue only when its close date is before today in that zone.
+- **A task is overdue only when its `dueAt` is before the start of today in that
+  zone.** A task due at any time today is due today, not overdue. The dashboard's
+  `overdueTasks` uses it, and so does `activities.myTasks` (`my_tasks`): its
+  `overdue` window is before that start and `upcoming` is from it. `activities.timeline` returns `todayStart`, and the
+  timeline marks a task overdue against it, so the browser never decides the day.
 - **The web app never sends `timeZone`.** The server prefetch and the client then share
   one query key, and an AI agent calling `dashboard_summary` sees the same numbers.
 - **Only an owner or an admin sets it**, with `settings.setWorkspaceTimeZone`, the same
@@ -265,12 +270,12 @@ middlewares as the app. It is a wire format, not a second data surface.
   Explicit timestamps and cursor timestamps use the same range. Unsupported instants return `BAD_REQUEST`.
   Timestamp strings and IANA names each accept at most 64 characters.
   Ordered boundaries satisfy `todayStart ≤ asOf < tomorrowStart ≤ windowEnd`. Invalid boundaries return `BAD_REQUEST` before database reads.
-  Boundaries use local date starts, including daylight-saving transitions. Categories compare stored instants, not calendar-day intentions.
-  `overdue` means `dueAt < asOf`. `due_today` means the remaining day: `asOf ≤ dueAt < tomorrowStart`.
+  Boundaries use local date starts, including daylight-saving transitions. Categories compare stored instants with those starts.
+  `overdue` means `dueAt < todayStart`. `due_today` means the whole local day: `todayStart ≤ dueAt < tomorrowStart`.
   `next_days` means `tomorrowStart ≤ dueAt < windowEnd`. `windowEnd` starts the local date after the next `days` dates.
   `later` means `dueAt ≥ windowEnd`. `undated` means no `dueAt`.
-  A UI calendar-day task stores local midnight. It becomes overdue once that instant passes.
-  This query does not change `my_tasks`, the dashboard, stored deadlines, or legacy data.
+  A UI calendar-day task stores local midnight. It stays `due_today` all that day and becomes overdue the next day.
+  This query does not change stored deadlines or legacy data.
   Tasks with any directly linked archived company, contact or deal are excluded. No parent cascade applies.
   Each item includes its category, local due date and existing activity entry.
   Each request reads items, category counts and total inside one read-only, repeatable-read transaction.
@@ -523,7 +528,8 @@ import, mail sync, the agent and raw SQL included.
 - **`recordChanges.revert` is for a person only.** Every key is denied
   (`HUMAN_ONLY_PROCEDURE`). It undoes through the services (`update` with the
   record's fields or one custom field, `archive`/`restore`, `setStage` with the
-  original `closedAt`), so normalisation and events run as for any edit. An undo of an
+  original `closedAt`, or `setClosedAt` when only the close date of a closed deal
+  changed), so normalisation and events run as for any edit. An undo of an
   amount or currency edit writes the stored `fxRate`, `fxRateAt` and `baseAmount` back
   with the amount (`restoreFrozenAmount`), and never takes today's rate. A change made
   before the ledger stored those columns is re-rated at the current rate. Undoing a create archives the record; purge stays a separate, human step.
@@ -597,8 +603,9 @@ Always send `dryRun: true` first. It reads and plans, and it writes nothing.
   - **`closedAt` is the date a deal closed.** It is read when a deal is created in a
     closed stage and when an update moves a deal to a closed stage, so imported history
     keeps its real dates. A malformed date is a row error. A date in the future on a
-    closed stage is a row error. It is ignored for an open stage and for a deal that
-    stays in its stage.
+    closed stage is a row error. It is ignored for an open stage. A row that keeps a
+    deal in its closed stage writes a different `closedAt` through
+    `DealsService.setClosedAt`, so the ledger records it.
   - **Stages** are the `DealStage` names or their words, in any case: `Closed won`,
     `CLOSED_WON`, `Unqualified`. A stage the CRM does not have is a row error.
 - **Rows are validated with Zod.** A bad row is a line in `errors` with its row number

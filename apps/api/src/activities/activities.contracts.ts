@@ -162,6 +162,7 @@ export type ActivityEntry = z.infer<typeof activityEntryOutput>;
 export const timelineOutput = z.object({
 	entries: z.array(activityEntryOutput),
 	nextCursor: z.string().nullable(),
+	todayStart: z.string(),
 });
 
 export type TimelineResult = z.infer<typeof timelineOutput>;

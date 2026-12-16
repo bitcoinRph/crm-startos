@@ -81,6 +81,10 @@ export function localMonthKey(instant: Date, timeZone: string): number {
 	return Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
 }
 
+export function localTodayStart(instant: Date, timeZone: string): Date {
+	return localDayStart(localDateAt(instant, timeZone), timeZone);
+}
+
 export function localToday(instant: Date, timeZone: string): Date {
 	return new Date(`${localDateAt(instant, timeZone)}T00:00:00Z`);
 }

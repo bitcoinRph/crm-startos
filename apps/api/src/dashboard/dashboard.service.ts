@@ -6,6 +6,7 @@ import {
 	localMonthDate,
 	localMonthKey,
 	localMonthStart,
+	localTodayStart,
 } from "../activities/local-day";
 import { toCents } from "../crm/values";
 import { ConversionService } from "../currency/conversion.service";
@@ -53,6 +54,7 @@ export class DashboardService {
 		const trendStart = localMonthStart(now, -(TREND_MONTHS - 1), timeZone);
 		const closeMonthStart = localMonthDate(now, 0, timeZone);
 		const closeNextMonthStart = localMonthDate(now, 1, timeZone);
+		const todayStart = localTodayStart(now, timeZone);
 		const rateStart = new Date(now.getTime() - RATE_WINDOW_DAYS * DAY_MS);
 
 		const base = await this.conversion.reportingCurrency();
@@ -164,7 +166,7 @@ export class DashboardService {
 				where: {
 					type: ActivityType.TASK,
 					completedAt: null,
-					dueAt: { lt: now },
+					dueAt: { lt: todayStart },
 					createdById: actingUserId,
 				},
 				orderBy: [{ dueAt: "asc" }],
