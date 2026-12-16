@@ -45,6 +45,7 @@ export async function claimDue(
 	const claimed = await db.$queryRaw<LeasedTask[]>`
 		UPDATE "agentTask" AS t
 		SET "leasedUntil" = ${until},
+			"sessionId" = NULL,
 			"startedAt" = COALESCE(t."startedAt", ${now}),
 			"attempts" = t."attempts" + 1
 		FROM (
@@ -146,22 +147,45 @@ export async function noteSession(
 	});
 }
 
+export type TaskTurn = {
+	attempts: number;
+	failedAttempt: number | null;
+	sessionId: string | null;
+	finishedAt: Date | null;
+};
+
+export async function taskTurn(taskId: string): Promise<TaskTurn | null> {
+	return db.agentTask.findUnique({
+		where: { id: taskId },
+		select: {
+			attempts: true,
+			failedAttempt: true,
+			sessionId: true,
+			finishedAt: true,
+		},
+	});
+}
+
 export async function releaseForRetry(
 	taskId: string,
+	attempt: number,
 	backoffMs: readonly number[] = DISPATCH.research.retry.backoffMs,
 ): Promise<boolean> {
-	const task = await db.agentTask.findUnique({
-		where: { id: taskId },
-		select: { attempts: true, finishedAt: true },
-	});
-	if (!task || task.finishedAt) return false;
-
-	const step = Math.min(Math.max(task.attempts, 1), backoffMs.length) - 1;
+	const step = Math.min(Math.max(attempt, 1), backoffMs.length) - 1;
 	const delayMs = backoffMs[step] ?? 0;
 
 	const { count } = await db.agentTask.updateMany({
-		where: { id: taskId, finishedAt: null, attempts: task.attempts },
-		data: { leasedUntil: null, dueAt: new Date(Date.now() + delayMs) },
+		where: {
+			id: taskId,
+			finishedAt: null,
+			attempts: attempt,
+			OR: [{ failedAttempt: null }, { failedAttempt: { not: attempt } }],
+		},
+		data: {
+			leasedUntil: null,
+			dueAt: new Date(Date.now() + delayMs),
+			failedAttempt: attempt,
+		},
 	});
 
 	return count > 0;

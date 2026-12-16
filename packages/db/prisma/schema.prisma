@@ -508,9 +508,10 @@ model AgentTask {
   reason  String
   payload Json?
 
-  priority Int @default(0)
-  budget   Int @default(4)
-  attempts Int @default(0)
+  priority      Int  @default(0)
+  budget        Int  @default(4)
+  attempts      Int  @default(0)
+  failedAttempt Int?
 
   dueAt       DateTime
   leasedUntil DateTime?

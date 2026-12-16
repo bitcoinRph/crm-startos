@@ -159,6 +159,13 @@ it after writing any `AgentTask`.
   attempt (1, 5, 15 minutes). A session that is still running keeps the 30-minute
   lease. `MAX_ATTEMPTS` and `retireExhausted` are unchanged, so the last failure
   retires on the next tick.
+- **Only the current turn's failure counts.** `taskAuth` sends the `attempt`. `turn.failed`
+  acts only when that attempt is the row's `attempts`; `session.failed` acts only when
+  its session is the row's `sessionId`, which `claimDue` clears on every claim. A late
+  failure from an older attempt changes nothing.
+- **A failed turn wins over the `session.waiting` that follows it.** The release writes
+  `failedAttempt`. `session.waiting` for that attempt leaves the task waiting for its
+  retry instead of closing it as ran. A successful turn still closes it.
 - **`AGENT_BRIDGE_SECRET` unset refuses rather than opens.**
 
 ### `POST /internal/crm/verify-key`

@@ -29,7 +29,10 @@ afterEach(async () => {
 	await clear();
 });
 
-async function queueIdentify(attempts: number) {
+async function queueIdentify(
+	attempts: number,
+	sessionId: string | null = null,
+) {
 	const contact = await db.contact.create({
 		data: {
 			firstName: "Retry",
@@ -45,6 +48,7 @@ async function queueIdentify(attempts: number) {
 			priority: TEST_PRIORITY,
 			budget: 2,
 			attempts,
+			sessionId,
 			contactId: contact.id,
 		},
 		select: { id: true },
@@ -94,6 +98,15 @@ describe("a failed research start", () => {
 		expect(row.attempts).toBe(2);
 		expect(row.leasedUntil).toBeNull();
 		expectAbout(row.dueAt, DISPATCH.research.retry.backoffMs[1], before);
+	});
+
+	it("forgets the earlier attempt's session when it claims the task", async () => {
+		const { taskId } = await queueIdentify(1, "ses_old");
+
+		await failingStart();
+
+		const row = await db.agentTask.findUniqueOrThrow({ where: { id: taskId } });
+		expect(row.sessionId).toBeNull();
 	});
 
 	it("is retired at once after the last attempt fails", async () => {

@@ -97,7 +97,9 @@ describe("failTask", () => {
 		});
 		const before = Date.now();
 
-		expect(await failTask(taskToken(taskId), "the turn failed")).toBe(true);
+		expect(
+			await failTask(taskToken(taskId), "the turn failed", "ses_current", 1),
+		).toBe(true);
 
 		const task = await db.agentTask.findUniqueOrThrow({
 			where: { id: taskId },
@@ -119,7 +121,9 @@ describe("failTask", () => {
 		const { taskId } = await running();
 		await closeTask(taskToken(taskId), "ran");
 
-		expect(await failTask(taskToken(taskId), "late failure")).toBe(true);
+		expect(
+			await failTask(taskToken(taskId), "late failure", "ses_current", 1),
+		).toBe(true);
 
 		const task = await db.agentTask.findUniqueOrThrow({
 			where: { id: taskId },
@@ -129,7 +133,9 @@ describe("failTask", () => {
 	});
 
 	it("leaves a token that names no task alone", async () => {
-		expect(await failTask("crm:adhoc:1234", "failed")).toBe(false);
-		expect(await failTask(undefined, "failed")).toBe(false);
+		expect(await failTask("crm:adhoc:1234", "failed", "ses_current", 1)).toBe(
+			false,
+		);
+		expect(await failTask(undefined, "failed", "ses_current", 1)).toBe(false);
 	});
 });

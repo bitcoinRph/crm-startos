@@ -47,7 +47,12 @@ import { drainSalesRequests } from "../lib/sales-worker";
 import { attribute } from "../lib/session-purpose";
 import { createSlackChannel } from "../lib/slack-membership";
 import { reconcileStaleTasks } from "../lib/stale-tasks";
-import { completeTask, releaseForRetry, taskSubject } from "../lib/tasks";
+import {
+	completeTask,
+	releaseForRetry,
+	taskSubject,
+	taskTurn,
+} from "../lib/tasks";
 
 const TASK_MARKER = "task:";
 const STALE_QUEUE_MS = DISPATCH.sweep.staleQueueMs;
@@ -65,6 +70,13 @@ const cancelRunRequest = z.object({ runId: identifier }).catch({ runId: null });
 const verifyKeyRequest = z
 	.object({ apiKey: identifier })
 	.catch({ apiKey: null });
+
+const taskAttempt = z
+	.string()
+	.regex(/^[1-9]\d*$/)
+	.transform(Number)
+	.nullable()
+	.catch(null);
 
 const receiveTarget = z
 	.object({
@@ -118,15 +130,45 @@ export async function closeTask(
 export async function failTask(
 	token: string | undefined,
 	reason: string,
+	sessionId: string,
+	attempt: number | null,
 ): Promise<boolean> {
 	const taskId = taskFromToken(token);
 	if (!taskId) return false;
 
+	const turn = await taskTurn(taskId);
+	if (!turn || turn.finishedAt) return true;
+
+	const current =
+		attempt === null ? turn.sessionId === sessionId : turn.attempts === attempt;
+	if (!current) return true;
+
+	if (!(await releaseForRetry(taskId, turn.attempts))) return true;
+
 	const subject = await taskSubject(taskId);
 	if (subject) await settle(subject, EnrichmentStatus.FAILED, reason);
-	await releaseForRetry(taskId);
 
 	return true;
+}
+
+export async function closeWaitingTask(
+	token: string | undefined,
+	attempt: number | null,
+): Promise<boolean> {
+	const taskId = taskFromToken(token);
+	if (!taskId) return false;
+
+	const turn = await taskTurn(taskId);
+	if (
+		turn &&
+		!turn.finishedAt &&
+		turn.failedAttempt !== null &&
+		turn.failedAttempt === (attempt ?? turn.attempts)
+	) {
+		return true;
+	}
+
+	return closeTask(token, "ran");
 }
 
 export default defineChannel({
@@ -357,8 +399,15 @@ export default defineChannel({
 			);
 		},
 
-		async "session.waiting"(_data, channel) {
-			if (await closeTask(channel.continuationToken, "ran")) return;
+		async "session.waiting"(_data, channel, ctx) {
+			if (
+				await closeWaitingTask(
+					channel.continuationToken,
+					taskAttempt.parse(ctx.session.auth.current?.attributes.attempt),
+				)
+			) {
+				return;
+			}
 
 			const conversationId = builderIdFromToken(channel.continuationToken);
 			if (!conversationId) return;
@@ -371,11 +420,20 @@ export default defineChannel({
 			);
 		},
 
-		async "turn.failed"(data, channel) {
+		async "turn.failed"(data, channel, ctx) {
 			const reason =
 				eveTurnFailure.parse(data).message ?? "The agent turn failed.";
 
-			if (await failTask(channel.continuationToken, reason)) return;
+			if (
+				await failTask(
+					channel.continuationToken,
+					reason,
+					ctx.session.id,
+					taskAttempt.parse(ctx.session.auth.current?.attributes.attempt),
+				)
+			) {
+				return;
+			}
 
 			const conversationId = builderIdFromToken(channel.continuationToken);
 			if (conversationId) {
@@ -470,6 +528,8 @@ export default defineChannel({
 				await failTask(
 					channel.continuationToken,
 					eveTurnFailure.parse(data).message ?? "The agent session failed.",
+					data.sessionId,
+					null,
 				)
 			) {
 				return;

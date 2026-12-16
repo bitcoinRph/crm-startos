@@ -260,7 +260,7 @@ async function reconcileStart(
 
 async function failStart(task: LeasedTask, reason: string): Promise<void> {
 	await settle(task, EnrichmentStatus.FAILED, reason).catch(() => {});
-	await releaseForRetry(task.id).catch((error) => {
+	await releaseForRetry(task.id, task.attempts).catch((error) => {
 		console.error(
 			`[agent] Task ${task.id} failed and was not released for retry: ${reasonOf(error)}`,
 		);
@@ -317,6 +317,7 @@ export function taskAuth(task: LeasedTask, base: AppAuth = APP_AUTH): AppAuth {
 			taskKind: task.kind,
 			reason: task.reason,
 			budget: String(task.budget),
+			attempt: String(task.attempts),
 			...records,
 		},
 	};
