@@ -358,6 +358,10 @@ export class AgentTriggerService {
 		});
 	}
 
+	salesRequestQueued(): void {
+		this.poke();
+	}
+
 	builderConversationQueued(): void {
 		this.pokeRoute("/internal/crm/builder-dispatch");
 	}

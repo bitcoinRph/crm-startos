@@ -178,7 +178,7 @@ describe("sales creation response authorization", () => {
 	for (const operation of ["storeProposal", "failRequest"] as const) {
 		it(`denies write-only ${operation} before service response despite cookie`, async () => {
 			verifyPermissions({ sales: ["proposal:write"] });
-			const service = new SalesService({} as never);
+			const service = new SalesService({} as never, {} as never);
 			const call = spyOn(service, operation);
 			await expect(
 				new SalesRouter(service)[operation](
@@ -207,7 +207,7 @@ describe("sales creation response authorization", () => {
 		for (const mixed of [false, true]) {
 			it(`denies createRequest before service and snapshot response: ${label}, cookie=${mixed}`, async () => {
 				verifyPermissions(permissions);
-				const service = new SalesService({} as never);
+				const service = new SalesService({} as never, {} as never);
 				const create = spyOn(service, "createRequest").mockRejectedValue(
 					new Error("Unauthorized service call"),
 				);
@@ -232,7 +232,7 @@ describe("sales creation response authorization", () => {
 					? { crm: ["read"], sales: ["proposal:write"] }
 					: { sales: ["read", "proposal:write"] },
 			);
-			const service = new SalesService({} as never);
+			const service = new SalesService({} as never, {} as never);
 			const create = spyOn(service, "createRequest").mockRejectedValue(
 				new Error("Verified actor reached service"),
 			);
@@ -260,7 +260,7 @@ describe("sales creation response authorization", () => {
 				key: null,
 				error: { code, message: code },
 			} as never);
-			const service = new SalesService({} as never);
+			const service = new SalesService({} as never, {} as never);
 			const create = spyOn(service, "createRequest");
 			await expect(
 				new SalesRouter(service).createRequest(

@@ -43,6 +43,7 @@ import {
 import { DISPATCH } from "../lib/dispatch-config";
 import { settle } from "../lib/enrichment";
 import { finishRun, runResultOf } from "../lib/run-runtime";
+import { drainSalesRequests } from "../lib/sales-worker";
 import { attribute } from "../lib/session-purpose";
 import { createSlackChannel } from "../lib/slack-membership";
 import { reconcileStaleTasks } from "../lib/stale-tasks";
@@ -184,16 +185,19 @@ export default defineChannel({
 			}
 
 			waitUntil(
-				(async () => {
-					await reconcileStaleTasks();
-					await drainAll((task) =>
-						send(brief(task), {
-							auth: taskAuth(task),
-							continuationToken: taskToken(task.id),
-						}),
-					);
-					await drainAgentRuns(send);
-				})(),
+				Promise.all([
+					drainSalesRequests(),
+					(async () => {
+						await reconcileStaleTasks();
+						await drainAll((task) =>
+							send(brief(task), {
+								auth: taskAuth(task),
+								continuationToken: taskToken(task.id),
+							}),
+						);
+						await drainAgentRuns(send);
+					})(),
+				]),
 			);
 
 			return new Response(null, { status: 202 });

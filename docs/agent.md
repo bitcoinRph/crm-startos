@@ -25,7 +25,7 @@ See `docs/local-inference.md` for the complete mode and session contract.
 - Settings show local limits in local mode and the original catalog in legacy mode.
 - The verified Ollama versions live in `lib/inference/config.ts`, nowhere else.
 - A user who connected Codex and chose a model gets the research chat on Codex in every mode. The binding is per conversation and per user. See `docs/codex.md`.
-- The dispatch tick runs `lib/sales-worker.ts`, which processes sales requests on the `crm-ollama` and `crm-codex` profiles. It decides nothing about the CRM: every result is a proposal a human approves.
+- The dispatch tick and the dispatch poke run `lib/sales-worker.ts`, which processes sales requests on the `crm-ollama` and `crm-codex` profiles. A new sales request pokes at once, and overlapping drains collapse like `drainAll`. It decides nothing about the CRM: every result is a proposal a human approves.
 
 ## Owner-requested company briefs
 
