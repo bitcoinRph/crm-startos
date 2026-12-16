@@ -110,6 +110,22 @@ describe("who can set the workspace time zone", () => {
 		});
 	});
 
+	it("reads a stored zone that does not exist as null, and UTC as the effective zone", async () => {
+		await db.appSetting.update({
+			where: { id: SETTINGS_ID },
+			data: { timeZone: "Mars/Olympus_Mons" },
+		});
+
+		const read = await router.workspaceTimeZone(ctxOf(memberId));
+
+		expect(read).toEqual({
+			timeZone: null,
+			effective: "UTC",
+			canManage: false,
+		});
+		await writeWorkspaceTimeZone(db, null);
+	});
+
 	it("refuses a member and a stranger", async () => {
 		await expect(
 			router.setWorkspaceTimeZone(ctxOf(memberId), {

@@ -107,7 +107,17 @@ export async function readWorkspaceTimeZone(db: Db): Promise<string | null> {
 		select: { timeZone: true },
 	});
 
-	return row?.timeZone?.trim() || null;
+	const timeZone = row?.timeZone?.trim();
+	return timeZone && isKnownTimeZone(timeZone) ? timeZone : null;
+}
+
+function isKnownTimeZone(timeZone: string): boolean {
+	try {
+		new Intl.DateTimeFormat("en-US", { timeZone });
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 export async function writeWorkspaceTimeZone(
