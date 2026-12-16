@@ -34,10 +34,29 @@ const BEARER = /^Bearer\s+(.+)$/i;
 
 const toolInputSchema = z.looseObject({ type: z.literal("object") });
 
+type SchemaNode = {
+	properties?: Record<string, SchemaNode>;
+	additionalProperties?: z.infer<typeof z.json>;
+};
+
+const schemaNode: z.ZodType<SchemaNode> = z.lazy(() =>
+	z.looseObject({
+		properties: z.record(z.string(), schemaNode).optional(),
+		additionalProperties: z.json().optional(),
+	}),
+);
+
+const toolArguments = z.record(z.string(), z.json());
+
+type ToolArguments = z.infer<typeof toolArguments>;
+
 type BoundTool = {
 	tool: Tool;
 	path: string;
 	type: ProcedureType;
+	shape: SchemaNode;
+	fixed: ToolArguments;
+	defaults: ToolArguments;
 };
 
 export type McpBridge = (req: Request, res: Response) => Promise<void>;
@@ -55,16 +74,21 @@ async function bindTools(router: AnyRouter): Promise<Map<string, BoundTool>> {
 		}
 
 		const parser = procedure._def.inputs[0];
-		const inputSchema =
+		const fixed = spec.fixed ?? {};
+		const generated =
 			parser instanceof z.ZodType
 				? toolInputSchema.parse(
 						z.toJSONSchema(parser, { io: "input", unrepresentable: "any" }),
 					)
 				: { type: "object" as const, properties: {} };
+		const inputSchema = hideFixed(generated, Object.keys(fixed));
 
 		bound.set(spec.name, {
 			path: spec.procedure,
 			type: procedure._def.type,
+			shape: schemaNode.parse(inputSchema),
+			fixed,
+			defaults: spec.defaults ?? {},
 			tool: {
 				name: spec.name,
 				description: spec.description,
@@ -75,6 +99,49 @@ async function bindTools(router: AnyRouter): Promise<Map<string, BoundTool>> {
 	}
 
 	return bound;
+}
+
+function hideFixed<TSchema extends z.infer<typeof toolInputSchema>>(
+	schema: TSchema,
+	keys: string[],
+): TSchema {
+	if (keys.length === 0) return schema;
+
+	const properties = z
+		.record(z.string(), z.json())
+		.catch({})
+		.parse(schema.properties);
+	const required = z.array(z.string()).catch([]).parse(schema.required);
+
+	return {
+		...schema,
+		properties: Object.fromEntries(
+			Object.entries(properties).filter(([key]) => !keys.includes(key)),
+		),
+		required: required.filter((key) => !keys.includes(key)),
+	};
+}
+
+function unknownArguments(
+	schema: SchemaNode,
+	args: ToolArguments,
+	scope: string,
+): string[] {
+	const allowed = schema.properties;
+	if (!allowed || schema.additionalProperties === false) return [];
+
+	const unknown = Object.keys(args)
+		.filter((key) => !(key in allowed))
+		.map((key) => `"${scope}${key}"`);
+	const nested = Object.entries(args).flatMap(([key, value]) => {
+		const child = allowed[key];
+		const inner = toolArguments.safeParse(value);
+		return child && inner.success
+			? unknownArguments(child, inner.data, `${scope}${key}.`)
+			: [];
+	});
+
+	return [...unknown, ...nested];
 }
 
 function failure(text: string): CallToolResult {
@@ -92,13 +159,30 @@ async function callTool(
 
 	if (!target) return failure(`Unknown tool: ${params.name}`);
 
+	const args = toolArguments.safeParse(params.arguments ?? {});
+
+	if (!args.success) return failure(`${params.name} needs a JSON object.`);
+
+	const unknown = unknownArguments(target.shape, args.data, "");
+
+	if (unknown.length > 0) {
+		const allowed = Object.keys(target.shape.properties ?? {});
+		return failure(
+			`Unknown argument ${unknown.join(", ")} for ${params.name}. Allowed: ${allowed.join(", ") || "none"}.`,
+		);
+	}
+
 	try {
 		const result = await callProcedure({
 			router,
 			ctx,
 			path: target.path,
 			type: target.type,
-			getRawInput: async () => params.arguments ?? {},
+			getRawInput: async () => ({
+				...target.defaults,
+				...args.data,
+				...target.fixed,
+			}),
 			signal: undefined,
 			batchIndex: 0,
 		});

@@ -41,6 +41,7 @@ import {
 	countsByKey,
 	FACET_UNASSIGNED,
 	type ListResult,
+	NO_FACETS,
 	type OrderByColumns,
 	ownerFilter,
 	paginate,
@@ -144,7 +145,9 @@ export class DealsService {
 					},
 				}),
 				this.db.deal.count({ where }),
-				this.facetCounts(input, filterableFields),
+				input.facets === false
+					? NO_FACETS
+					: this.facetCounts(input, filterableFields),
 				this.db.deal.aggregate({
 					where: { AND: [openWhere, this.conversion.countedWhere(base)] },
 					_sum: { baseAmount: true },

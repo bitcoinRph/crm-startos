@@ -14,6 +14,10 @@ export type FacetCount = Record<string, number>;
 
 type FacetCounts = Record<string, FacetCount>;
 
+export const facetsInput = z.boolean().optional();
+
+export const NO_FACETS: FacetCounts = {};
+
 export type ListResult<TRow> = {
 	rows: TRow[];
 	total: number;

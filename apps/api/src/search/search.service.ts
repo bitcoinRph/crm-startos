@@ -1,5 +1,5 @@
 import { type Db, Prisma } from "@crm/db";
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { normalizeDomain } from "../companies/domain";
 import { normalizeEmail } from "../crm/values";
@@ -82,9 +82,19 @@ export class SearchService {
 		};
 	}
 
-	async quick(q: string): Promise<{ hits: SearchHit[] }> {
+	async quick(
+		q: string,
+		requireMinimum = false,
+	): Promise<{ hits: SearchHit[] }> {
 		const term = q.trim();
-		if (term.length < SEARCH.quick.minLength) return { hits: [] };
+		if (term.length < SEARCH.quick.minLength) {
+			if (requireMinimum) {
+				throw new BadRequestException(
+					`q needs at least ${SEARCH.quick.minLength} characters.`,
+				);
+			}
+			return { hits: [] };
+		}
 
 		const [companyRows, contactRows, dealRows] = await Promise.all([
 			this.db.company.findMany({

@@ -712,7 +712,10 @@ const appRouter = t.router({
       .output(resolveCustomerOutput)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     quick: publicProcedure
-      .input(z.object({ q: z.string().default("") }))
+      .input(z.object({
+	q: z.string().default(""),
+	requireMinimum: z.boolean().default(false),
+}))
       .output(z.object({ hits: z.array(z.object({
 	kind: z.enum(["company", "contact", "deal"]),
 	id: z.string(),
