@@ -754,7 +754,19 @@ export class CsvImportService {
 				data.stage !== undefined && data.stage !== current.stage
 					? data.stage
 					: undefined;
-			if (Object.keys(patch).length === 0 && stage === undefined) {
+			const closedAt =
+				stage === undefined &&
+				data.stage !== undefined &&
+				isClosedStage(data.stage) &&
+				data.closedAt !== undefined &&
+				data.closedAt !== current.closedAt
+					? data.closedAt
+					: undefined;
+			if (
+				Object.keys(patch).length === 0 &&
+				stage === undefined &&
+				closedAt === undefined
+			) {
 				plan.skipped.push({ row: line.row, message: "Nothing changed." });
 				continue;
 			}
@@ -771,6 +783,9 @@ export class CsvImportService {
 							context.actingUserId,
 							closedAtOf(data.closedAt),
 						);
+					}
+					if (closedAt !== undefined) {
+						await this.deals.setClosedAt(existing.id, new Date(closedAt));
 					}
 				},
 			});

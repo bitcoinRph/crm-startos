@@ -601,8 +601,9 @@ Always send `dryRun: true` first. It reads and plans, and it writes nothing.
   - **`closedAt` is the date a deal closed.** It is read when a deal is created in a
     closed stage and when an update moves a deal to a closed stage, so imported history
     keeps its real dates. A malformed date is a row error. A date in the future on a
-    closed stage is a row error. It is ignored for an open stage and for a deal that
-    stays in its stage.
+    closed stage is a row error. It is ignored for an open stage. A row that keeps a
+    deal in its closed stage writes a different `closedAt` through
+    `DealsService.setClosedAt`, so the ledger records it.
   - **Stages** are the `DealStage` names or their words, in any case: `Closed won`,
     `CLOSED_WON`, `Unqualified`. A stage the CRM does not have is a row error.
 - **Rows are validated with Zod.** A bad row is a line in `errors` with its row number

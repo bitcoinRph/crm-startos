@@ -657,6 +657,14 @@ export class DealsService {
 		return { ...updated, changed: true };
 	}
 
+	async setClosedAt(id: string, closedAt: Date) {
+		const { count } = await this.db.deal.updateMany({
+			where: { id, stage: { in: [...CLOSED_DEAL_STAGES] } },
+			data: { closedAt },
+		});
+		return { id, changed: count > 0 };
+	}
+
 	async contactOptions(dealId: string) {
 		const deal = await this.db.deal.findUnique({
 			where: { id: dealId },
