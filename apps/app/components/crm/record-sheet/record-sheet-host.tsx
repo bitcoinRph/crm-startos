@@ -1,13 +1,20 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { FieldsSheetHost } from "@/components/crm/fields/fields-sheet";
 import { CloseReasonDialog } from "@/components/crm/stage-change";
 import { DetailSheet } from "@/components/detail-sheet";
-import { CompanySheet } from "./company-sheet";
-import { ContactSheet } from "./contact-sheet";
-import { DealSheet } from "./deal-sheet";
+import {
+	loadCompanySheet,
+	loadContactSheet,
+	loadDealSheet,
+} from "./record-sheet-chunks";
 import { type RecordRef, recordKey, useRecordStack } from "./record-stack";
+
+const CompanySheet = dynamic(loadCompanySheet);
+const ContactSheet = dynamic(loadContactSheet);
+const DealSheet = dynamic(loadDealSheet);
 
 export function RecordSheetHost() {
 	const { stack, top, closeAll } = useRecordStack();
