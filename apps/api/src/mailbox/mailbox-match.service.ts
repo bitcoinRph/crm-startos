@@ -100,7 +100,11 @@ export class MailboxMatchService {
 		}
 
 		const contact = await this.db.contact.findFirst({
-			where: { email: { in: external.map((person) => person.email) } },
+			where: {
+				email: { in: external.map((person) => person.email) },
+				archivedAt: null,
+			},
+			orderBy: { id: "asc" },
 			select: { id: true, companyId: true },
 		});
 
@@ -121,7 +125,7 @@ export class MailboxMatchService {
 		];
 
 		const known = await this.db.company.findMany({
-			where: { domain: { in: domains } },
+			where: { domain: { in: domains }, archivedAt: null },
 			select: { id: true, domain: true },
 		});
 

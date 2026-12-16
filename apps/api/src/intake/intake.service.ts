@@ -62,7 +62,10 @@ export class IntakeService {
 
 	private find(email: string) {
 		return this.db.contact.findFirst({
-			where: { email: { equals: email, mode: "insensitive" } },
+			where: {
+				email: { equals: email, mode: "insensitive" },
+				archivedAt: null,
+			},
 			select: { id: true, companyId: true },
 		});
 	}

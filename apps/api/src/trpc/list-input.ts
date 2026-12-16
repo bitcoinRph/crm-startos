@@ -38,13 +38,17 @@ export interface OrderByColumns<TOrderBy> {
 	[column: string]: (dir: SortDirection) => TOrderBy;
 }
 
-export function resolveOrderBy<TOrderBy>(
+type IdTiebreak = { id?: SortDirection };
+
+export function resolveOrderBy<TOrderBy extends IdTiebreak>(
 	input: Pick<ListInput, "sort" | "dir">,
-	columns: OrderByColumns<TOrderBy>,
-	fallback: TOrderBy,
-): TOrderBy {
+	columns: OrderByColumns<TOrderBy | TOrderBy[]>,
+	fallback: TOrderBy | TOrderBy[],
+): (TOrderBy | IdTiebreak)[] {
 	const column = columns[input.sort];
-	return column ? column(input.dir) : fallback;
+	const chosen = column ? column(input.dir) : fallback;
+	const tiebreak: IdTiebreak = { id: "asc" };
+	return [...(Array.isArray(chosen) ? chosen : [chosen]), tiebreak];
 }
 
 export function countsByKey<
