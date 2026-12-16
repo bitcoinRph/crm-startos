@@ -25,7 +25,7 @@ See `docs/local-inference.md` for the complete mode and session contract.
 - Settings show local limits in local mode and the original catalog in legacy mode.
 - The verified Ollama versions live in `lib/inference/config.ts`, nowhere else.
 - A user who connected Codex and chose a model gets the research chat on Codex in every mode. The binding is per conversation and per user. See `docs/codex.md`.
-- The dispatch tick runs `lib/sales-worker.ts`, which processes sales requests on the `crm-ollama` and `crm-codex` profiles. It decides nothing about the CRM: every result is a proposal a human approves.
+- The dispatch tick and the dispatch poke run `lib/sales-worker.ts`, which processes sales requests on the `crm-ollama` and `crm-codex` profiles. A new sales request pokes at once, and overlapping drains collapse like `drainAll`. It decides nothing about the CRM: every result is a proposal a human approves.
 
 ## Owner-requested company briefs
 
@@ -153,6 +153,19 @@ it after writing any `AgentTask`.
   retired by `retireExhausted` after `MAX_ATTEMPTS`. A session id that never
   reaches the row after `research.link.attempts` raises `unlinkedSessions` in
   health, so a task running under a session nobody recorded is visible.
+- **A failed research attempt comes back soon, not after the lease.** A start that
+  rejects, `turn.failed` and `session.failed` call `releaseForRetry` (`lib/tasks.ts`):
+  the lease clears and `dueAt` moves out by `research.retry.backoffMs` for that
+  attempt (1, 5, 15 minutes). A session that is still running keeps the 30-minute
+  lease. `MAX_ATTEMPTS` and `retireExhausted` are unchanged, so the last failure
+  retires on the next tick.
+- **Only the current turn's failure counts.** `taskAuth` sends the `attempt`. `turn.failed`
+  acts only when that attempt is the row's `attempts`; `session.failed` acts only when
+  its session is the row's `sessionId`, which `claimDue` clears on every claim. A late
+  failure from an older attempt changes nothing.
+- **A failed turn wins over the `session.waiting` that follows it.** The release writes
+  `failedAttempt`. `session.waiting` for that attempt leaves the task waiting for its
+  retry instead of closing it as ran. A successful turn still closes it.
 - **`AGENT_BRIDGE_SECRET` unset refuses rather than opens.**
 
 ### `POST /internal/crm/verify-key`

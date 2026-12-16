@@ -123,6 +123,12 @@ describe("taskAuth", () => {
 		});
 	});
 
+	it("carries the attempt, so a failure is matched to the turn that sent it", () => {
+		const auth = taskAuth(task({ attempts: 2 }));
+
+		expect(auth.attributes).toMatchObject({ attempt: "2" });
+	});
+
 	it("omits the id of a record the task does not name", () => {
 		const auth = taskAuth(task({ contactId: null, companyId: "company_1" }));
 

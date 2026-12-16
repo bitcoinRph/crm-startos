@@ -72,8 +72,11 @@ never through its tokens:
 
 1. The agent files a sales request over MCP with profile `crm-codex` and
    revision `sales-codex-v1` (`sales_create_request`).
-2. The dispatch tick (`lib/sales-worker.ts`) leases it and runs the fixed
-   extraction on the requester's Codex connection.
+2. `SalesService.createRequest` pokes `POST /internal/crm/dispatch`. That
+   route and the dispatch tick run `drainSalesRequests` (`lib/sales-worker.ts`).
+   It leases the request and runs the fixed extraction on the requester's
+   Codex connection. Overlapping drains collapse to one active drain and one
+   trailing drain (`collapsing` in `lib/pool.ts`).
 3. The proposal waits on the Sales page for a human.
 
 Profile `crm-ollama` / `sales-qwen-v1` does the same on the Ollama service.

@@ -1,10 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { db } from "@crm/db";
+import crm from "../agent/channels/crm";
 import { seal } from "../agent/lib/codex/seal";
 import { codexBindingFor, codexSelection } from "../agent/lib/codex/selection";
 import {
 	claimSalesRequests,
+	drainSalesRequests,
 	processClaimedSalesRequest,
 } from "../agent/lib/sales-worker";
 
@@ -256,6 +258,101 @@ describe("the in-CRM sales worker", () => {
 			expect(stored.error).toContain("SALES_OLLAMA_UNAVAILABLE");
 		} finally {
 			if (saved !== undefined) process.env.CRM_LOCAL_INFERENCE_JSON = saved;
+		}
+	});
+});
+
+function deferred() {
+	let release!: () => void;
+	const promise = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	return { promise, release };
+}
+
+async function until(done: () => boolean) {
+	for (let tries = 0; tries < 200 && !done(); tries += 1)
+		await new Promise((resolve) => setTimeout(resolve, 10));
+}
+
+describe("sales worker ticks", () => {
+	it("collapse while one is working, and the trailing tick takes the new request", async () => {
+		await connect("gpt-test");
+		const first = await request("crm-codex", "sales-codex-v1");
+		const gate = deferred();
+		const second = deferred();
+		let calls = 0;
+		const transport = (async () => {
+			calls += 1;
+			if (calls === 1) await gate.promise;
+			if (calls === 2) second.release();
+			return sse(JSON.stringify({ operations }));
+		}) as typeof fetch;
+
+		const active = drainSalesRequests(transport);
+		await until(() => calls === 1);
+		const queued = await request("crm-codex", "sales-codex-v1");
+		const trailing = drainSalesRequests(transport);
+
+		await Promise.race([
+			second.promise,
+			new Promise((resolve) => setTimeout(resolve, 500)),
+		]);
+		expect(calls).toBe(1);
+
+		gate.release();
+		await Promise.all([active, trailing]);
+
+		expect(calls).toBe(2);
+		const stored = await db.salesRequest.findMany({
+			where: { id: { in: [first.id, queued.id] } },
+			select: { status: true },
+		});
+		expect(stored.map((row) => row.status)).toEqual(["PROPOSED", "PROPOSED"]);
+	});
+
+	it("run on the dispatch poke, not only on the cron", async () => {
+		const savedSecret = process.env.AGENT_BRIDGE_SECRET;
+		const savedLocal = process.env.CRM_LOCAL_INFERENCE_JSON;
+		process.env.AGENT_BRIDGE_SECRET = "sales-poke-secret";
+		delete process.env.CRM_LOCAL_INFERENCE_JSON;
+		try {
+			const row = await request("crm-ollama", "sales-qwen-v1");
+			const route = crm.routes.find(
+				(candidate) =>
+					candidate.method === "POST" &&
+					candidate.path === "/internal/crm/dispatch",
+			);
+			if (!route) throw new Error("no dispatch route");
+			const background: Promise<unknown>[] = [];
+
+			const response = await route.handler(
+				new Request("http://agent.test/internal/crm/dispatch", {
+					method: "POST",
+					headers: { authorization: "Bearer sales-poke-secret" },
+				}),
+				{
+					send: async () => {
+						throw new Error("no research session in this test");
+					},
+					waitUntil: (work: Promise<unknown>) => {
+						background.push(work);
+					},
+				} as never,
+			);
+			await Promise.allSettled(background);
+
+			expect(response?.status).toBe(202);
+			const stored = await db.salesRequest.findUniqueOrThrow({
+				where: { id: row.id },
+			});
+			expect(stored.status).toBe("FAILED");
+			expect(stored.error).toContain("SALES_OLLAMA_UNAVAILABLE");
+		} finally {
+			if (savedSecret === undefined) delete process.env.AGENT_BRIDGE_SECRET;
+			else process.env.AGENT_BRIDGE_SECRET = savedSecret;
+			if (savedLocal !== undefined)
+				process.env.CRM_LOCAL_INFERENCE_JSON = savedLocal;
 		}
 	});
 });
