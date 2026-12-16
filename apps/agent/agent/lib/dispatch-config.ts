@@ -11,6 +11,11 @@ export const DISPATCH = {
 		batch: 12,
 		leaseMs: 30 * MINUTE_MS,
 		link: { attempts: 3, retryMs: 250 },
+		noModel: {
+			reason:
+				"Background research needs the Gateway model. This server runs local inference only.",
+			outcome: "Closed without a session. No Gateway model is configured.",
+		},
 	},
 
 	builder: {

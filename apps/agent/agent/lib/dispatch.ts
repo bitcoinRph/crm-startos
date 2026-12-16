@@ -6,6 +6,7 @@ import { queueEventAgentRuns } from "./custom-agent-dispatch";
 import { settledWithin } from "./deadline";
 import { DISPATCH } from "./dispatch-config";
 import { markRunning, settle } from "./enrichment";
+import { modeFromEnvironment } from "./inference/mode";
 import { collapsing, runLimited } from "./pool";
 import { runPortrait } from "./portrait";
 import { runSlackChannelJoin } from "./slack-join-task";
@@ -144,6 +145,13 @@ export async function runResearchLane(
 	);
 	if (tasks.length === 0) return 0;
 
+	if (
+		modeFromEnvironment(process.env.CRM_INFERENCE_MODE) !== "LEGACY_GATEWAY"
+	) {
+		await Promise.all(tasks.map(closeWithoutModel));
+		return 0;
+	}
+
 	let started = 0;
 
 	await Promise.all(
@@ -155,6 +163,22 @@ export async function runResearchLane(
 	);
 
 	return started;
+}
+
+async function closeWithoutModel(task: LeasedTask): Promise<void> {
+	try {
+		await markRunning(task);
+		await settle(
+			task,
+			EnrichmentStatus.SKIPPED,
+			DISPATCH.research.noModel.reason,
+		);
+		await completeTask(task.id, DISPATCH.research.noModel.outcome);
+	} catch (error) {
+		console.error(
+			`[agent] Task ${task.id} was not closed without a model: ${reasonOf(error)}`,
+		);
+	}
 }
 
 type StartOutcome =

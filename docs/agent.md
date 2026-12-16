@@ -108,6 +108,11 @@ record points at our copy. Lives in
 | **Visible** | `brand`, `portrait` | Directly — no `receive`, no model | 60, six at a time |
 | **Research** | everything else | One eve session per row | 12 |
 
+**The research lane needs the Gateway model.** When `CRM_INFERENCE_MODE` is not
+`LEGACY_GATEWAY`, `runResearchLane` starts no session. It closes each claimed task and
+settles its record to `SKIPPED` with the reason in `DISPATCH.research.noModel`. A
+dispatched task has no user, so it never uses a Codex connection.
+
 **Neither visible kind has anything to decide**, and through a session they queued
 behind sixty LLM runs for 25 minutes (`test/lanes.integration.spec.ts`). **The row says
 what the work is; the lane only says whether it needs a conversation.**
