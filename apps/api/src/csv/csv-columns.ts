@@ -50,6 +50,7 @@ const DEAL_COLUMNS = [
 	"amount",
 	"currency",
 	"expectedCloseDate",
+	"closedAt",
 	"ownerEmail",
 	"createdAt",
 ] as const;
@@ -87,6 +88,7 @@ export const COLUMN_ALIASES = {
 		"deal description": "description",
 		"deal stage": "stage",
 		"close date": "expectedCloseDate",
+		"closed date": "closedAt",
 		"company domain name": "companyDomain",
 		"company name": "companyName",
 		"associated company": "companyName",

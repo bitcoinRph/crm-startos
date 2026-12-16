@@ -127,6 +127,10 @@ function chunked<Item>(items: Item[], size = MAX_BULK_IDS): Item[][] {
 	return chunks;
 }
 
+function closedAtOf(value: string | undefined): Date | undefined {
+	return value === undefined ? undefined : new Date(value);
+}
+
 function unique(values: Array<string | undefined>): string[] {
 	return [...new Set(values.filter((value) => value !== undefined))];
 }
@@ -699,18 +703,21 @@ export class CsvImportService {
 					row: line.row,
 					kind: "create",
 					run: async () => {
-						const created = await this.deals.create({
-							name: data.name,
-							companyId,
-							ownerId: owner.value ?? context.actingUserId,
-							stage: data.stage,
-							amountCents:
-								data.amount === undefined
-									? undefined
-									: amountCentsOf(data.amount),
-							currency: data.currency,
-							expectedCloseDate: data.expectedCloseDate,
-						});
+						const created = await this.deals.create(
+							{
+								name: data.name,
+								companyId,
+								ownerId: owner.value ?? context.actingUserId,
+								stage: data.stage,
+								amountCents:
+									data.amount === undefined
+										? undefined
+										: amountCentsOf(data.amount),
+								currency: data.currency,
+								expectedCloseDate: data.expectedCloseDate,
+							},
+							{ closedAt: closedAtOf(data.closedAt) },
+						);
 						if (data.stage && isClosedStage(data.stage) && data.closedReason) {
 							await this.db.deal.update({
 								where: { id: created.id },
@@ -762,6 +769,7 @@ export class CsvImportService {
 						await this.deals.setStage(
 							{ id: existing.id, stage, closedReason: data.closedReason },
 							context.actingUserId,
+							closedAtOf(data.closedAt),
 						);
 					}
 				},
