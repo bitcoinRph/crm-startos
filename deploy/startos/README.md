@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="icon.svg" alt="CRM Logo" width="21%">
+  <img src="icon.svg" alt="Freehold AI CRM logo" width="21%">
 </p>
 
-# CRM on StartOS
+# Freehold AI CRM on StartOS
 
 > **Upstream docs:** <https://github.com/trycompai/crm#readme>
 >
@@ -10,13 +10,12 @@
 > CRM. If a feature, setting, or behavior is not mentioned here, the upstream
 > documentation is accurate and fully applicable.
 
-[Comp AI CRM](https://github.com/trycompai/crm) is an open source, single-tenant CRM whose research agent fills in what it can prove about companies and contacts. This package runs the whole stack on one StartOS service and adds what a private server needs: a password sign-in, a scheduler for the routes Vercel Cron would call, and an MCP endpoint for AI agents.
+Freehold AI CRM is this fork of [Comp AI CRM](https://github.com/trycompai/crm), an open source, single-tenant CRM whose research agent fills in what it can prove about companies and contacts. This package runs the whole stack on one StartOS service and adds what a private server needs: a password sign-in, a scheduler for the routes Vercel Cron would call, and an MCP endpoint for AI agents.
 
 ---
 
 ## Table of Contents
 
-- [Downloading and Building the `.s9pk`](#downloading-and-building-the-s9pk)
 - [Image and Container Runtime](#image-and-container-runtime)
 - [Volume and Data Layout](#volume-and-data-layout)
 - [Installation and First-Run Flow](#installation-and-first-run-flow)
@@ -33,33 +32,6 @@
 
 ---
 
-## Downloading and Building the `.s9pk`
-
-Package `1.20.0:0` runs the `crm` daemons and oneshots as the `node` user, after a root `crm-volume-owner`
-oneshot gives that user the writable volume paths. It mounts `main/media` at `/data/media` for pictures.
-It adds three database migrations, applied by the `migrate` oneshot on start. Credentials are unchanged.
-
-Built packages are published on the repository's [Releases](https://github.com/bitcoinRph/crm-startos/releases) page, one release per package version, tagged `startos-v<version>` with the colon written as a hyphen. Each release carries both architectures and a `checksums.txt`:
-
-| File | Server |
-| --- | --- |
-| `crm_<version>_x86_64.s9pk` | Intel, AMD, and any x86 machine |
-| `crm_<version>_aarch64.s9pk` | Raspberry Pi, Start9 Server Pure and Server One, and any ARM machine |
-
-Download one, open your StartOS device in a browser, then click **Sideload** in the top navigation bar and select it.
-
-`.github/workflows/startos.yml` builds both architectures on every push to `release` and on **Run workflow**. Only runs on `release` publish packages. A pull request that touches `deploy/startos/`, the root `Dockerfile` or `.dockerignore` builds the same packages and uploads them as run artifacts without publishing a release.
-
-The release is named after `version` in `startos/versions/current.ts`, not after the repository's own tags. StartOS installs a package only when its version is higher than the installed one. Raise that version for each package release. Publication creates a new draft and publishes it after uploading both architectures and checksums. An existing release tag stops publication. The workflow never replaces existing assets.
-
-To build locally instead, install [Docker](https://docs.docker.com/engine/install/), Node.js 22 or newer and [`start-cli`](https://start9.com/start-cli/install.sh), create a packaging workspace once in the directory that holds the clone, then build from this directory:
-
-```sh
-start-cli s9pk init-workspace .
-npm ci
-make x86
-```
-
 ---
 
 ## Image and Container Runtime
@@ -74,7 +46,7 @@ Five daemons and three oneshots run from those two images, in this order:
 | Name | Kind | Command | Purpose |
 | --- | --- | --- | --- |
 | `postgres` | daemon | image entrypoint, `listen_addresses=127.0.0.1` | The database, loopback only |
-| `crm-volume-owner` | oneshot (root) | `chown -R node:node` on the two mounted agent paths | Gives the unprivileged `node` user the volume paths, including files an older install wrote as root |
+| `crm-volume-owner` | oneshot (root) | `find` on the agent workflow data, the sandbox cache and `/data/media`, then `chown -h node:node` on each entry that another user or group owns | Gives the unprivileged `node` user the volume paths, including files an older install wrote as root. Entries that `node` already owns are not written. |
 | `migrate` | oneshot | `bunx prisma migrate deploy` in `packages/db` | Applies pending migrations on every start |
 | `local-account` | oneshot | `bun scripts/local-account.ts` in `apps/api` | Creates or resets the password account from the store |
 | `api` | daemon | `bun dist/main.js` in `apps/api`, port 3001 | NestJS API, tRPC, auth, MCP |
@@ -82,7 +54,7 @@ Five daemons and three oneshots run from those two images, in this order:
 | `agent` | daemon | `bun run start` (`eve start`, port 2000) in `apps/agent` | The eve research agent with its own schedule |
 | `scheduler` | daemon | `node /assets/scheduler.mjs` | Calls the API's `/internal/*` cron routes with `CRON_SECRET` |
 
-Every `crm` process runs as the image's unprivileged `node` user (uid 1000), and a root oneshot, `crm-volume-owner`, runs `chown -R node:node` on the two mounted agent paths before `migrate` so installs that wrote them as root keep working. `postgres` is unchanged.
+Every `crm` process runs as the image's unprivileged `node` user (uid 1000), and a root oneshot, `crm-volume-owner`, changes the owner of every entry in the agent workflow data, the sandbox cache and `/data/media` that `node` does not already own, before `migrate`, so installs that wrote them as root keep working. `postgres` is unchanged.
 
 Only port 3000 is bound to an interface. The API and the agent are reachable on loopback inside the container only; the agent's `/eve/v1/*` routes accept any loopback request without a token, so the agent port must never be exposed.
 
@@ -129,8 +101,9 @@ There is no seed data. Upstream's `dev:session` script is not used.
 | --- | --- | --- | --- | --- |
 | Web UI | 3000 | HTTP behind the StartOS proxy | `/` | The CRM |
 | MCP | 3000 | HTTP behind the StartOS proxy | `/api/mcp` | Streamable HTTP MCP endpoint, authenticated with a CRM API key |
+| REST API | 3000 | HTTP behind the StartOS proxy | `/openapi.json` | OpenAPI document of the API. Tools call `/rest/*` on the same address with a CRM API key (`x-api-key` or `Authorization: Bearer`) |
 
-Both interfaces share one binding; the app proxies `/api/*` to the API, so the MCP endpoint and the tRPC/REST surface are on the web app's origin. Reachability (LAN, domain, Tor) is the user's choice on the Interfaces tab.
+All three interfaces share one binding. The app proxies `/api/*`, `/rest/*` and `/openapi.json` to the API, so the MCP endpoint, the tRPC surface, the REST bridge and the OpenAPI document are on the web app's origin. The OpenAPI document is public and lists only the paths this origin serves; every `/rest` call needs a session or an API key. Swagger UI, which the API serves at its own root, is not exposed. Reachability (LAN, domain, Tor) is the user's choice on the Interfaces tab.
 
 ## Actions (StartOS UI)
 
@@ -221,7 +194,7 @@ Pull the model inside the Ollama service before naming it here (`ollama pull qwe
 
 ## What Is Unchanged from Upstream
 
-- The web app, the API, the tRPC and REST surfaces, the OpenAPI document and Swagger UI.
+- The web app, the API, the tRPC and REST surfaces and the OpenAPI document. Swagger UI is not exposed on StartOS.
 - The research agent's tools, skills, dispatch schedule, evidence model and Agent tab. Its model route follows the selected inference mode.
 - Google and Microsoft mailbox sync, Slack connection, website tracking, custom fields, saved views, currencies.
 - API keys (Settings → API keys) and the `x-api-key` header; the MCP endpoint reuses them.
@@ -229,7 +202,7 @@ Pull the model inside the Ollama service before naming it here (`ollama pull qwe
 
 ## Contributing
 
-See [AGENTS.md](AGENTS.md).
+Building, downloading and releasing the `.s9pk` are in [CONTRIBUTING.md](CONTRIBUTING.md). Rules for agents that change this package are in [AGENTS.md](AGENTS.md).
 
 ---
 
@@ -237,12 +210,17 @@ See [AGENTS.md](AGENTS.md).
 
 ```yaml
 package_id: crm
+upstream_version: built from the same commit of this repository
+image:
+  crm: built from the repository root Dockerfile (FROM node:24.21.0-bookworm-slim)
+  postgres: postgres:17.11-alpine
 architectures: [x86_64, aarch64]
 volumes:
   main: /var/lib/postgresql (postgresql/), /app/apps/agent/.eve/.workflow-data (agent/workflow-data/), /app/apps/agent/.eve/sandbox-cache (agent/sandbox-cache/), /data/media (media/)
 ports:
   ui: 3000
   mcp: 3000 (/api/mcp)
+  rest: 3000 (/openapi.json, calls under /rest)
 dependencies: ollama (optional; required only while Configure Local Inference names a model)
 startos_managed_env_vars:
   - NODE_ENV
@@ -270,6 +248,8 @@ startos_managed_env_vars:
   - GITHUB_TOKEN
   - BLOB_READ_WRITE_TOKEN
   - CRM_MEDIA_DIR
+  - CRM_SECRETS_KEY
+  - NEXT_TELEMETRY_DISABLED
 actions:
   - set-admin-credentials
   - configure-sign-in

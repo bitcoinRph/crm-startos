@@ -23,6 +23,12 @@ export const MCP_TOOLS: readonly McpTool[] = [
 			"Read pending sales extraction requests. Requires explicit CRM read or sales read permission.",
 	},
 	{
+		name: "sales_review_queue",
+		procedure: "sales.reviewQueue",
+		description:
+			"List sales requests that wait on someone: PROPOSED ones wait for a human to approve or reject them in the CRM, PENDING ones wait for an agent to file a proposal. PROPOSED come first, oldest first. Returns rows and the total counts. Changes nothing. Requires explicit CRM read or sales read permission.",
+	},
+	{
 		name: "sales_store_proposal",
 		procedure: "sales.storeProposal",
 		description:
@@ -170,6 +176,12 @@ export const MCP_TOOLS: readonly McpTool[] = [
 		procedure: "activities.timeline",
 		description:
 			"Read an activity timeline. Pass one id. dealId wins over contactId, which wins over companyId. Only activities stored with the selected id are returned. Returns a cursor for the next page.",
+	},
+	{
+		name: "record_history",
+		procedure: "recordChanges.list",
+		description:
+			"List recorded changes to companies, contacts and deals, newest first. Filter by entity and recordId for one record, or by apiKeyId for one key's writes. Each change names who made it (USER, API_KEY, AGENT or SYSTEM), when, and whether a person can undo it in the CRM. An API key gets the changed fields without their values (valuesHidden is true); a person sees the values in the CRM. Changes nothing.",
 	},
 	{
 		name: "my_tasks",

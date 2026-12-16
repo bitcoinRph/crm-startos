@@ -8,7 +8,7 @@ import {
 	dealsViewLoader,
 } from "../app/(app)/[slug]/deals/deals-search-params";
 import { DealsTable } from "../app/(app)/[slug]/deals/deals-table";
-import { dropDeal } from "../lib/deal-board";
+import { applyStageMoves, dropDeal } from "../lib/deal-board";
 import { DEAL_BOARD } from "../lib/deal-board-config";
 import { TRPCReactProvider, useTRPC } from "../lib/trpc/client";
 import type { RouterOutputs } from "../lib/trpc/types";
@@ -52,6 +52,20 @@ function Seed({ total }: { total: number }) {
 		trpc.deals.list.queryKey(dealsBoardInput(dealsSearchParams.defaultInput())),
 		{ rows, total, facetCounts: {} } as DealList,
 	);
+	client.setQueryData(
+		trpc.deals.stageValues.queryKey(
+			dealsBoardInput(dealsSearchParams.defaultInput()),
+		),
+		{
+			reportingCurrency: "USD",
+			stages: [
+				{ stage: "DEMO_BOOKED", valueCents: 125000, unconverted: 0 },
+				{ stage: "QUALIFIED_TO_BUY", valueCents: 50000, unconverted: 2 },
+				{ stage: "DECISION_MAKER_BOUGHT_IN", valueCents: 0, unconverted: 0 },
+				{ stage: "CONTRACT_SENT", valueCents: 990000, unconverted: 0 },
+			],
+		},
+	);
 	return <DealsTable />;
 }
 
@@ -92,6 +106,32 @@ describe("deals board view", () => {
 		expect(column(html, "DECISION_MAKER_BOUGHT_IN")).not.toContain("rollout");
 		expect(column(html, "CONTRACT_SENT")).toContain("Delta expansion");
 		expect(html).not.toContain("Showing the first");
+	});
+
+	it("names each card and column for keyboards and automation", () => {
+		const html = render("?view=board");
+		expect(html).toContain('data-board-item="d1"');
+		expect(html).toContain('data-stage="DEMO_BOOKED"');
+		expect(html).toContain('aria-label="Open Alpha rollout"');
+		expect(html).toContain('aria-label="Deals by stage"');
+		expect(html).toContain('aria-label="View"');
+		expect(html).toContain('data-count="2"');
+	});
+
+	it("shows each column's value in the reporting currency and what it leaves out", () => {
+		const html = render("?view=board");
+		expect(column(html, "DEMO_BOOKED")).toContain("$1,250");
+		expect(column(html, "QUALIFIED_TO_BUY")).toContain("2 not counted");
+		expect(column(html, "CONTRACT_SENT")).not.toContain("not counted");
+		expect(html.match(/data-slot="board-column-summary"/g)?.length).toBe(4);
+	});
+
+	it("shows a drop hint in an empty column", () => {
+		const html = render("?view=board");
+		expect(column(html, "DECISION_MAKER_BOUGHT_IN")).toContain(
+			"Drop a deal here.",
+		);
+		expect(column(html, "DEMO_BOOKED")).not.toContain("Drop a deal here.");
 	});
 
 	it("marks cards draggable", () => {
@@ -158,5 +198,20 @@ describe("view search param", () => {
 	it("defaults to table", async () => {
 		expect((await dealsViewLoader("")).view).toBe("table");
 		expect((await dealsViewLoader("?view=nonsense")).view).toBe("table");
+	});
+});
+
+describe("applyStageMoves", () => {
+	it("moves a dropped deal before the server answers", () => {
+		const moved = applyStageMoves(rows, new Map([["d1", "CONTRACT_SENT"]]));
+		expect(moved.find((row) => row.id === "d1")?.stage).toBe("CONTRACT_SENT");
+		expect(moved.find((row) => row.id === "d2")?.stage).toBe(
+			"QUALIFIED_TO_BUY",
+		);
+		expect(rows[0]?.stage).toBe("DEMO_BOOKED");
+	});
+
+	it("returns the rows unchanged when nothing is in flight", () => {
+		expect(applyStageMoves(rows, new Map())).toEqual(rows);
 	});
 });

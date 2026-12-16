@@ -70,12 +70,14 @@ export function useCrmCache(): CrmCache {
 		trpc.activities.timeline.pathKey(),
 		trpc.activities.timelineCounts.queryKey(),
 		trpc.activities.myTasks.queryKey(),
+		trpc.recordChanges.list.pathKey(),
 	];
 
 	const listKeys = () => [
 		trpc.companies.list.queryKey(),
 		trpc.contacts.list.queryKey(),
 		trpc.deals.list.queryKey(),
+		trpc.deals.stageValues.queryKey(),
 		trpc.search.quick.queryKey(),
 	];
 

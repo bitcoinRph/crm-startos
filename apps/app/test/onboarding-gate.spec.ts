@@ -52,7 +52,6 @@ const researchKey = (configured: boolean) => ({
 	result: { data: { configured, hint: configured ? "••••9876" : null } },
 });
 
-/** Answers both gate procedures, counting the calls to each. */
 function setup({
 	onboarded = true,
 	canRename = true,
@@ -228,8 +227,6 @@ describe("proxy", () => {
 			),
 		).toBeNull();
 
-		// A reset database, a removed key: the browser is carrying nothing that
-		// could keep saying the gate was satisfied.
 		setup({ onboarded: false });
 		expect(
 			redirectedTo(
@@ -260,6 +257,23 @@ describe("proxy", () => {
 		expect(
 			redirectedTo(await proxy(request("/eve/v1/info", [SESSION_COOKIE]))),
 		).toBeNull();
+	});
+
+	it("serves the app icons and the REST surface to strangers and to signed-in reps", async () => {
+		setup();
+
+		for (const path of [
+			"/icon/32",
+			"/icon/512",
+			"/apple-icon",
+			"/rest/deals/search",
+			"/openapi.json",
+		]) {
+			expect(redirectedTo(await proxy(request(path)))).toBeNull();
+			expect(
+				redirectedTo(await proxy(request(path, [SESSION_COOKIE]))),
+			).toBeNull();
+		}
 	});
 
 	it("fails open when the API is unreachable", async () => {

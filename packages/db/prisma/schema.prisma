@@ -319,6 +319,7 @@ model Company {
   enrichedAt       DateTime?
   enrichmentError  String?
   enrichment       CompanyEnrichment?
+  siteReads        CompanySiteRead[]
 
   source RecordSource @default(MANUAL)
 
@@ -351,6 +352,29 @@ model CompanyEnrichment {
   fetchedAt DateTime @default(now())
 
   @@map("companyEnrichment")
+}
+
+model CompanySiteRead {
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  pageKey        String
+  domain         String
+  requestedUrl   String
+  finalUrl       String?
+  lastOutcome    String
+  httpStatus     Int?
+  reason         String?
+  contentHash    String?
+  lastGoodReadAt DateTime?
+  lastAttemptAt  DateTime
+  runId          String?
+  readerId       String
+  readerVersion  String?
+  observations   Json      @default("[]")
+  pageCandidates Json      @default("[]")
+
+  @@id([companyId, pageKey])
+  @@map("companySiteRead")
 }
 
 model Contact {
@@ -1563,6 +1587,7 @@ enum SalesRequestStatus {
   PROPOSED
   APPROVED
   FAILED
+  REJECTED
 }
 
 model SalesRequest {
@@ -1600,6 +1625,10 @@ model SalesProposal {
   approvedById String?
   approvedSessionId String?
   appliedActivityIds String[] @default([])
+  rejectedAt DateTime?
+  rejectedById String?
+  rejectedSessionId String?
+  rejectionReason String?
 
   @@map("salesProposal")
 }
@@ -1694,4 +1723,36 @@ model CodexDeviceLogin {
   createdAt DateTime @default(now())
 
   @@map("codexDeviceLogin")
+}
+
+enum RecordChangeOperation {
+  CREATE
+  UPDATE
+}
+
+enum ChangeActorKind {
+  USER
+  API_KEY
+  AGENT
+  SYSTEM
+}
+
+model RecordChange {
+  id          String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entity      FieldEntity
+  recordId    String
+  fieldId     String?
+  operation   RecordChangeOperation
+  before      Json?
+  after       Json?
+  actorKind   ChangeActorKind
+  actorId     String?
+  actorUserId String?
+  createdAt   DateTime              @default(now())
+  sequence    BigInt                @default(autoincrement())
+
+  @@index([entity, recordId, createdAt])
+  @@index([actorKind, actorId, createdAt])
+  @@index([createdAt])
+  @@map("recordChange")
 }

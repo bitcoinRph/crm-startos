@@ -1,4 +1,5 @@
 import { DealStage } from "@crm/db";
+import { OPEN_DEAL_STAGES } from "@crm/db/deal-stage";
 import { FIELD_ENTITIES, FIELD_TYPES } from "@crm/db/fields";
 import { z } from "zod";
 import { bulkIdsInput } from "../crm/bulk";
@@ -222,7 +223,16 @@ export const dealListOutput = z.object({
 	}),
 });
 
-export type DealListResult = z.infer<typeof dealListOutput>;
+export const dealStageValuesOutput = z.object({
+	reportingCurrency: z.string(),
+	stages: z.array(
+		z.object({
+			stage: z.enum(OPEN_DEAL_STAGES),
+			valueCents: z.number(),
+			unconverted: z.number(),
+		}),
+	),
+});
 
 export const dealDetailOutput = z.object({
 	id: z.string(),
@@ -247,22 +257,16 @@ export const dealDetailOutput = z.object({
 	contacts: z.array(dealContactOutput),
 });
 
-export type DealDetail = z.infer<typeof dealDetailOutput>;
-
 export const dealCreateOutput = z.object({
 	id: z.string(),
 	name: z.string(),
 	companyId: z.string(),
 });
 
-export type DealCreated = z.infer<typeof dealCreateOutput>;
-
 export const dealMutateOutput = z.object({
 	id: z.string(),
 	name: z.string(),
 });
-
-export type DealMutated = z.infer<typeof dealMutateOutput>;
 
 export const dealSetStageOutput = z.object({
 	id: z.string(),
@@ -270,18 +274,12 @@ export const dealSetStageOutput = z.object({
 	changed: z.boolean(),
 });
 
-export type DealSetStageResult = z.infer<typeof dealSetStageOutput>;
-
 export const dealContactOptionsOutput = z.array(dealContactSummaryOutput);
-
-export type DealContactOption = z.infer<typeof dealContactSummaryOutput>;
 
 export const dealContactLinkOutput = z.object({
 	dealId: z.string(),
 	contactId: z.string(),
 });
-
-export type DealContactLink = z.infer<typeof dealContactLinkOutput>;
 
 export const dealContactRoleOutput = z.object({
 	dealId: z.string(),
@@ -289,13 +287,9 @@ export const dealContactRoleOutput = z.object({
 	role: z.string().nullable(),
 });
 
-export type DealContactRoleResult = z.infer<typeof dealContactRoleOutput>;
-
 export const dealBulkResultOutput = z.object({
 	requested: z.number(),
 	succeeded: z.number(),
 	failed: z.number(),
 	message: z.string().nullable(),
 });
-
-export type DealBulkResult = z.infer<typeof dealBulkResultOutput>;
