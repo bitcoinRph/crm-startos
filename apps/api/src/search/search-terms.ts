@@ -1,7 +1,12 @@
+import type { Db } from "@crm/db";
+import { z } from "zod";
 import { SEARCH } from "./search-config";
 
 const SEPARATORS = /[\s,;]+/;
 const LIKE_SPECIAL = /[\\%_]/g;
+const COMBINING_MARKS = /\p{M}/gu;
+
+const foldedTerms = z.array(z.object({ term: z.string(), folded: z.string() }));
 
 export function searchTerms(q: string): string[] {
 	return q
@@ -14,20 +19,42 @@ export function likeLiteral(term: string): string {
 	return term.replace(LIKE_SPECIAL, (character) => `\\${character}`);
 }
 
+function foldAccents(text: string): string {
+	return text.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
+}
+
+export type SearchTerm = { literal: string; folded: string };
+
+export async function foldTerms(db: Db, q: string): Promise<SearchTerm[]> {
+	const terms = searchTerms(q);
+	if (terms.length === 0) return [];
+	const rows = foldedTerms.parse(
+		await db.$queryRaw`
+			SELECT term, crm_search_fold(term) AS folded
+			FROM unnest(${terms}::text[]) WITH ORDINALITY AS input(term, position)
+			ORDER BY position
+		`,
+	);
+	return rows.map((row) => ({
+		literal: likeLiteral(row.term),
+		folded: likeLiteral(row.folded),
+	}));
+}
+
 export type EveryTerm<TWhere> = { AND: { OR: TWhere[] }[] };
 
 export function everyTerm<TWhere>(
-	q: string,
-	columns: (literal: string) => TWhere[],
+	terms: SearchTerm[],
+	columns: (term: SearchTerm) => TWhere[],
 ): EveryTerm<TWhere> {
 	return {
-		AND: searchTerms(q).map((term) => ({ OR: columns(likeLiteral(term)) })),
+		AND: terms.map((term) => ({ OR: columns(term) })),
 	};
 }
 
 export function matchRank(label: string, q: string): number {
-	const text = label.toLowerCase();
-	const query = searchTerms(q).join(" ").toLowerCase();
+	const text = foldAccents(label);
+	const query = foldAccents(searchTerms(q).join(" "));
 	if (text === query) return 0;
 	if (text.startsWith(query)) return 1;
 	const words = text.split(SEPARATORS);
