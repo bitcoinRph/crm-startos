@@ -8,6 +8,7 @@ export type McpTool = {
 	readonly description: string;
 	readonly fixed?: ToolArgs;
 	readonly defaults?: ToolArgs;
+	readonly idempotent?: boolean;
 };
 
 const NO_FACETS = { facets: false } as const;
@@ -15,6 +16,7 @@ const NO_FACETS = { facets: false } as const;
 export const MCP_TOOLS: readonly McpTool[] = [
 	{
 		name: "sales_create_request",
+		idempotent: true,
 		procedure: "sales.createRequest",
 		description:
 			"Queue a sales extraction for one explicit contact. The profile picks who processes it: qwen-local-experimental/sales-qwen-v1 is processed by you through sales_store_proposal, crm-ollama/sales-qwen-v1 by the CRM on its Ollama service, crm-codex/sales-codex-v1 by the CRM on the Codex connection of the key's owner. A human approves every proposal. Requires sales proposal write permission.",
@@ -99,6 +101,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
 	},
 	{
 		name: "create_contact",
+		idempotent: true,
 		procedure: "contacts.create",
 		description:
 			"Create a contact. Only firstName is required; companyId and ownerId take ids from other tools.",
@@ -108,6 +111,18 @@ export const MCP_TOOLS: readonly McpTool[] = [
 		procedure: "contacts.update",
 		description:
 			"Change one or more fields of a contact. Pass the contact id and only the fields to change under data.",
+	},
+	{
+		name: "archive_contact",
+		procedure: "contacts.archive",
+		description:
+			"Archive a contact by id. Archive is reversible: nothing is deleted, the contact only leaves active lists, search and exports. restore_contact brings it back. Use list_contacts with archived true to find archived contacts.",
+	},
+	{
+		name: "restore_contact",
+		procedure: "contacts.restore",
+		description:
+			"Restore an archived contact by id, so it shows in active lists, search and exports again. Changes nothing else.",
 	},
 	{
 		name: "enrich_contact",
@@ -130,6 +145,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
 	},
 	{
 		name: "create_company",
+		idempotent: true,
 		procedure: "companies.create",
 		description:
 			"Create a company. Only name is required; give a domain so the agent can research it.",
@@ -139,6 +155,18 @@ export const MCP_TOOLS: readonly McpTool[] = [
 		procedure: "companies.update",
 		description:
 			"Change one or more fields of a company. Pass the company id and only the fields to change under data.",
+	},
+	{
+		name: "archive_company",
+		procedure: "companies.archive",
+		description:
+			"Archive a company by id. Archive is reversible: nothing is deleted, the company only leaves active lists, search and exports. Its contacts and deals stay active. restore_company brings it back. Use list_companies with archived true to find archived companies.",
+	},
+	{
+		name: "restore_company",
+		procedure: "companies.restore",
+		description:
+			"Restore an archived company by id, so it shows in active lists, search and exports again. Changes nothing else.",
 	},
 	{
 		name: "enrich_company",
@@ -161,6 +189,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
 	},
 	{
 		name: "create_deal",
+		idempotent: true,
 		procedure: "deals.create",
 		description:
 			"Create a deal. It needs a name, a companyId and an ownerId; amountCents is an integer in the deal's currency.",
@@ -170,6 +199,18 @@ export const MCP_TOOLS: readonly McpTool[] = [
 		procedure: "deals.update",
 		description:
 			"Change one or more fields of a deal. Pass the deal id and only the fields to change under data.",
+	},
+	{
+		name: "archive_deal",
+		procedure: "deals.archive",
+		description:
+			"Archive a deal by id. Archive is reversible: nothing is deleted, the deal only leaves active lists, search and exports. restore_deal brings it back. Use list_deals with archived true to find archived deals.",
+	},
+	{
+		name: "restore_deal",
+		procedure: "deals.restore",
+		description:
+			"Restore an archived deal by id, so it shows in active lists, search and exports again. Changes nothing else.",
 	},
 	{
 		name: "set_deal_stage",
@@ -209,6 +250,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
 	},
 	{
 		name: "log_activity",
+		idempotent: true,
 		procedure: "activities.create",
 		description:
 			"Log a note, call, email, meeting or task on a company, contact or deal. A task needs a subject and takes a dueAt.",
@@ -220,6 +262,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
 	},
 	{
 		name: "intake_submit",
+		idempotent: true,
 		procedure: "intake.submit",
 		description:
 			"File a lead. Pass an email and, if known, a name, company name or domain, a message and a short source label such as website-form. Finds the contact by email or creates it, logs the message as a note and queues research in the background. Returns the contact id and whether it was created, or status suppressed for an address a rep deleted. This is the only tool a key with the intake profile can call.",
