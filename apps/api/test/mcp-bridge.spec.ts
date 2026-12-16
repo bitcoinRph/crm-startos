@@ -776,6 +776,15 @@ const existingProfileTools = {
 	],
 } as const;
 
+const ARCHIVE_TOOLS = [
+	"archive_contact",
+	"restore_contact",
+	"archive_company",
+	"restore_company",
+	"archive_deal",
+	"restore_deal",
+] as const;
+
 const profileTools = {
 	crm_integration: [
 		...existingProfileTools.crm_integration,
@@ -784,6 +793,7 @@ const profileTools = {
 		"intake_submit",
 		"export_csv",
 		"record_history",
+		...ARCHIVE_TOOLS,
 	],
 	agent_propose: [
 		...existingProfileTools.agent_propose,
@@ -806,6 +816,7 @@ const profileTools = {
 		"intake_submit",
 		"export_csv",
 		"record_history",
+		...ARCHIVE_TOOLS,
 	],
 	intake: ["intake_submit"],
 } as const;
@@ -944,6 +955,12 @@ describe("MCP profile discovery", () => {
 			["list_fields", { entity: "CONTACT" }],
 			["export_csv", { entity: "companies" }],
 			["record_history", {}],
+			["archive_contact", { id: contactId }],
+			["restore_contact", { id: contactId }],
+			["archive_company", { id: companyId }],
+			["restore_company", { id: companyId }],
+			["archive_deal", { id: dealId }],
+			["restore_deal", { id: dealId }],
 		]);
 		await db.activity.create({
 			data: {
@@ -3072,5 +3089,83 @@ describe("MCP idempotent creates", () => {
 				where: { firstName: { startsWith: `${prefix} idem` } },
 			}),
 		).toBe(0);
+	});
+});
+
+describe("MCP archive and restore", () => {
+	const records = [
+		{ kind: "contact", list: "list_contacts", id: () => contactId },
+		{ kind: "company", list: "list_companies", id: () => companyId },
+		{ kind: "deal", list: "list_deals", id: () => dealId },
+	] as const;
+
+	async function archivedAt(kind: (typeof records)[number]["kind"]) {
+		const where = { where: { id: { in: [contactId, companyId, dealId] } } };
+		const rows =
+			kind === "contact"
+				? await db.contact.findMany(where)
+				: kind === "company"
+					? await db.company.findMany(where)
+					: await db.deal.findMany(where);
+		expect(rows).toHaveLength(1);
+		return rows[0]?.archivedAt ?? null;
+	}
+
+	async function listed(list: string, archived: boolean) {
+		const result = await read(
+			list,
+			{ q: prefix, archived },
+			z.object({ rows: z.array(z.object({ id: z.string() })) }),
+		);
+		return result.rows.map((row) => row.id);
+	}
+
+	it("A1 a write key archives and restores each record without deleting it", async () => {
+		const writer = await connect({
+			"x-api-key": (await createKey("crm_integration")).key,
+		});
+		for (const record of records) {
+			const id = record.id();
+			const archived = await call(writer, {
+				name: `archive_${record.kind}`,
+				arguments: { id },
+			});
+			expect(archived.isError).not.toBe(true);
+			expect(await archivedAt(record.kind)).toBeInstanceOf(Date);
+			expect(await listed(record.list, false)).not.toContain(id);
+			expect(await listed(record.list, true)).toContain(id);
+
+			const restored = await call(writer, {
+				name: `restore_${record.kind}`,
+				arguments: { id },
+			});
+			expect(restored.isError).not.toBe(true);
+			expect(await archivedAt(record.kind)).toBeNull();
+			expect(await listed(record.list, false)).toContain(id);
+		}
+	});
+
+	it("A2 a read key cannot see or call the archive tools", async () => {
+		const { tools } = await reader.listTools();
+		for (const name of ARCHIVE_TOOLS)
+			expect(tools.map((tool) => tool.name)).not.toContain(name);
+		const refused = await call(reader, {
+			name: "archive_contact",
+			arguments: { id: contactId },
+		});
+		expect(refused.content[0]?.text).toStartWith("FORBIDDEN:");
+		expect(await archivedAt("contact")).toBeNull();
+	});
+
+	it("A3 says archive is reversible and offers no hard delete", async () => {
+		for (const name of ARCHIVE_TOOLS.filter((tool) =>
+			tool.startsWith("archive_"),
+		)) {
+			const tool = MCP_TOOLS.find((entry) => entry.name === name);
+			expect(tool?.description).toContain("reversible");
+		}
+		expect(
+			MCP_TOOLS.filter((tool) => /purge|delete/i.test(tool.procedure)),
+		).toEqual([]);
 	});
 });

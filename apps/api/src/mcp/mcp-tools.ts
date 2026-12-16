@@ -113,6 +113,18 @@ export const MCP_TOOLS: readonly McpTool[] = [
 			"Change one or more fields of a contact. Pass the contact id and only the fields to change under data.",
 	},
 	{
+		name: "archive_contact",
+		procedure: "contacts.archive",
+		description:
+			"Archive a contact by id. Archive is reversible: nothing is deleted, the contact only leaves active lists, search and exports. restore_contact brings it back. Use list_contacts with archived true to find archived contacts.",
+	},
+	{
+		name: "restore_contact",
+		procedure: "contacts.restore",
+		description:
+			"Restore an archived contact by id, so it shows in active lists, search and exports again. Changes nothing else.",
+	},
+	{
 		name: "enrich_contact",
 		procedure: "contacts.enrich",
 		description:
@@ -145,6 +157,18 @@ export const MCP_TOOLS: readonly McpTool[] = [
 			"Change one or more fields of a company. Pass the company id and only the fields to change under data.",
 	},
 	{
+		name: "archive_company",
+		procedure: "companies.archive",
+		description:
+			"Archive a company by id. Archive is reversible: nothing is deleted, the company only leaves active lists, search and exports. Its contacts and deals stay active. restore_company brings it back. Use list_companies with archived true to find archived companies.",
+	},
+	{
+		name: "restore_company",
+		procedure: "companies.restore",
+		description:
+			"Restore an archived company by id, so it shows in active lists, search and exports again. Changes nothing else.",
+	},
+	{
 		name: "enrich_company",
 		procedure: "companies.enrich",
 		description:
@@ -175,6 +199,18 @@ export const MCP_TOOLS: readonly McpTool[] = [
 		procedure: "deals.update",
 		description:
 			"Change one or more fields of a deal. Pass the deal id and only the fields to change under data.",
+	},
+	{
+		name: "archive_deal",
+		procedure: "deals.archive",
+		description:
+			"Archive a deal by id. Archive is reversible: nothing is deleted, the deal only leaves active lists, search and exports. restore_deal brings it back. Use list_deals with archived true to find archived deals.",
+	},
+	{
+		name: "restore_deal",
+		procedure: "deals.restore",
+		description:
+			"Restore an archived deal by id, so it shows in active lists, search and exports again. Changes nothing else.",
 	},
 	{
 		name: "set_deal_stage",
