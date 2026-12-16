@@ -243,6 +243,23 @@ report what they *observed* (`crm.signature-block`, `github.account-identity`) a
 `lib/evidence.ts` prices it. A model asked to grade its own certainty will, and will be
 wrong in the direction that looks useful.
 
+- **The code decides primary evidence, never the model.** `scoreEvidence` counts a
+  primary kind only when it carries `observed: true`. Only code sets it:
+  `lib/observed-evidence.ts` for `record_fact` and `identify_contact`, and
+  `lib/socials.ts` for GitHub. It attaches a primary kind only when the value is
+  what the source states — a profile the session's LinkedIn verdict matched to the
+  contact's own address, a message from that address, or an accepted invite. A
+  model-listed primary kind is stored as a citation and caps at `PROBABLE`.
+- **The verdict checks the CRM's company, not the model's.** `observeProfile` loads
+  the contact by address and judges the profile against its stored company name and
+  domain. The model's `companyName` and `companyDomain` only steer the search.
+- **Only the sender's own words count.** A message body loses quoted `>` lines and
+  everything after a reply header before it is searched. The header patterns live in
+  `lib/observed-evidence-config.ts`.
+- **Identity matching compares whole names, never parts of them.** In `lib/names.ts`,
+  a handle matches only when it equals a form of the name, and it needs three or more
+  characters. A company matches only on its whole name without a legal suffix, or on
+  its domain. A substring or a prefix is how a colleague gets filed as the contact.
 - **`lib/facts.ts` is the only write path to a contact's fields.** Applies at
   `VERIFIED`, proposes below it, and enforces three things a prompt cannot: never
   overwrite a human, never re-offer a dismissal, never write without a primary source.

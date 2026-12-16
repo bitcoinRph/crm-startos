@@ -11,6 +11,7 @@ let contactId: string;
 const seen = (kind: Evidence["kind"], detail = "observed"): Evidence => ({
 	kind,
 	detail,
+	observed: true,
 });
 
 beforeAll(async () => {

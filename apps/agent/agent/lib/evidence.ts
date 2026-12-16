@@ -81,6 +81,7 @@ export type Evidence = {
 	kind: EvidenceKind;
 	detail: string;
 	sourceUrl?: string;
+	observed?: boolean;
 };
 
 export type Scored = {
@@ -107,7 +108,9 @@ export function scoreEvidence(evidence: Evidence[]): Scored {
 	}
 
 	const contradicted = evidence.some((item) => item.kind === "contradiction");
-	const hasPrimary = evidence.some((item) => WEIGHTS[item.kind].primary);
+	const hasPrimary = evidence.some(
+		(item) => item.observed === true && WEIGHTS[item.kind].primary,
+	);
 
 	const combined = evidence.reduce(
 		(remaining, item) => remaining * (1 - WEIGHTS[item.kind].weight),
