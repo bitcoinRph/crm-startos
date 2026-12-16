@@ -5,7 +5,7 @@ import { z } from "zod";
 import { bulkIdsInput } from "../crm/bulk";
 import { currencyCode } from "../currency/currency.contracts";
 import { recordFieldValues } from "../fields/fields.contracts";
-import { listInput } from "../trpc/list-input";
+import { facetsInput, listInput } from "../trpc/list-input";
 
 export const MAX_AMOUNT_CENTS = 99_999_999_999_999;
 
@@ -34,6 +34,7 @@ export const dealListInput = listInput.extend({
 	closing: z.array(z.string()).default([]),
 	fields: z.record(z.string(), z.array(z.string())).default({}),
 	archived: z.boolean().default(false),
+	facets: facetsInput,
 });
 
 export type DealListInput = z.infer<typeof dealListInput>;

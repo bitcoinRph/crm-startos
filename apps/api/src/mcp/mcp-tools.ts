@@ -1,8 +1,16 @@
+import { CSV } from "../csv/csv-config";
+
+type ToolArgs = Readonly<Record<string, boolean | number>>;
+
 export type McpTool = {
 	readonly name: string;
 	readonly procedure: string;
 	readonly description: string;
+	readonly fixed?: ToolArgs;
+	readonly defaults?: ToolArgs;
 };
+
+const NO_FACETS = { facets: false } as const;
 
 export const MCP_TOOLS: readonly McpTool[] = [
 	{
@@ -43,6 +51,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
 
 	{
 		name: "search_crm",
+		fixed: { requireMinimum: true },
 		procedure: "search.quick",
 		description:
 			"Find active records only, with at most 5 per kind. Companies match name or domain; contacts match name or email; deals match name. Matches contain the text. Returns each hit's kind and id.",
@@ -77,9 +86,10 @@ export const MCP_TOOLS: readonly McpTool[] = [
 	},
 	{
 		name: "list_contacts",
+		fixed: NO_FACETS,
 		procedure: "contacts.list",
 		description:
-			"Page through contacts with search, sort, pagination and facet filters. Archived records are excluded unless archived is true, which returns archived records only. The lastActivity sort and activity filter use lastActivityAt. This timestamp records when an activity is logged, not when it occurred. Agent-written activities such as company research also move it. Returns rows, the total and facet counts.",
+			"Page through contacts with search, sort, pagination and facet filters. Archived records are excluded unless archived is true, which returns archived records only. The lastActivity sort and activity filter use lastActivityAt. This timestamp records when an activity is logged, not when it occurred. Agent-written activities such as company research also move it. Returns rows and the total.",
 	},
 	{
 		name: "get_contact",
@@ -107,9 +117,10 @@ export const MCP_TOOLS: readonly McpTool[] = [
 	},
 	{
 		name: "list_companies",
+		fixed: NO_FACETS,
 		procedure: "companies.list",
 		description:
-			"Page through companies with search, sort, pagination and facet filters. Archived records are excluded unless archived is true, which returns archived records only. The lastActivity sort and activity filter use lastActivityAt. This timestamp records when an activity is logged, not when it occurred. Agent-written activities such as company research also move it. Returns rows, the total and facet counts.",
+			"Page through companies with search, sort, pagination and facet filters. Archived records are excluded unless archived is true, which returns archived records only. The lastActivity sort and activity filter use lastActivityAt. This timestamp records when an activity is logged, not when it occurred. Agent-written activities such as company research also move it. Returns rows and the total.",
 	},
 	{
 		name: "get_company",
@@ -137,6 +148,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
 	},
 	{
 		name: "list_deals",
+		fixed: NO_FACETS,
 		procedure: "deals.list",
 		description:
 			"Page through deals with search, sort, pagination and facet filters. Archived records are excluded unless archived is true, which returns archived records only. The lastActivity sort uses lastActivityAt. This timestamp records when an activity is logged, not when it occurred. Agent-written activities such as company research also move it. Amounts are in cents; the open value is in the reporting currency.",
@@ -220,8 +232,9 @@ export const MCP_TOOLS: readonly McpTool[] = [
 	},
 	{
 		name: "export_csv",
+		defaults: { limit: CSV.export.agent.defaultRows },
 		procedure: "csv.export",
 		description:
-			"Export every active (not archived) record of one entity as CSV text. entity is companies, contacts or deals. Custom fields are extra field:<key> columns. Deal amounts are in major units, such as 1234.50, beside a currency column. Cells that start with = + - @ get a leading single quote. Returns csv, rows and truncated, which is true when the row cap cut the export short.",
+			"Export active (not archived) records of one entity as CSV text. entity is companies, contacts or deals. Custom fields are extra field:<key> columns. Deal amounts are in major units, such as 1234.50, beside a currency column. Cells that start with = + - @ get a leading single quote. Returns at most limit rows (default 200, maximum 2000) as csv, with rows and truncated, which is true when the limit cut the export short.",
 	},
 ];

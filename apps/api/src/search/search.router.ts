@@ -9,7 +9,10 @@ import {
 } from "./search.contracts";
 import { SearchService } from "./search.service";
 
-const quickInput = z.object({ q: z.string().default("") });
+const quickInput = z.object({
+	q: z.string().default(""),
+	requireMinimum: z.boolean().default(false),
+});
 
 const searchHitOutput = z.object({
 	kind: z.enum(["company", "contact", "deal"]),
@@ -43,7 +46,7 @@ export class SearchRouter {
 		output: quickOutput,
 		meta: restMeta("GET", "/search", ["Search"]),
 	})
-	async quick(@Input("q") q: string) {
-		return this.search.quick(q);
+	async quick(@Input() input: z.infer<typeof quickInput>) {
+		return this.search.quick(input.q, input.requireMinimum);
 	}
 }

@@ -220,6 +220,7 @@ middlewares as the app. It is a wire format, not a second data surface.
 - **Not every procedure belongs in the list.** Bulk operations, purges, API-key
   management, SSO and tracking settings stay out. Adding a tool is one entry in
   `mcp-tools.ts`; adding a destructive one is a review question.
+- **The bridge rejects unknown arguments.** A key that is not in the tool's input schema, at the top level or inside a nested object that lists its properties, returns an MCP error that names it and lists the allowed ones. `fixed` in `mcp-tools.ts` forces a value and hides it from the schema: the `list_*` tools force `facets: false`, so agents get no facet counts and the services run no facet queries; `search_crm` forces `requireMinimum` so a query under `SEARCH.quick.minLength` fails. `defaults` fills a missing value: `export_csv` gets `CSV.export.agent.defaultRows`, and `limit` is capped at `CSV.export.agent.maxRows`.
 - **Tool discovery follows enforcement.** `tools/list` filters by the key's stored permissions.
   Sales tools also require every scope that their router enforces.
   A cookie session sees the full allow-list. `tools/call` still checks every call.

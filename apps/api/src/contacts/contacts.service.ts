@@ -34,6 +34,7 @@ import {
 	countsByKey,
 	FACET_UNASSIGNED,
 	type ListResult,
+	NO_FACETS,
 	type OrderByColumns,
 	ownerFilter,
 	paginate,
@@ -131,7 +132,9 @@ export class ContactsService {
 				},
 			}),
 			this.db.contact.count({ where }),
-			this.facetCounts(input, filterableFields),
+			input.facets === false
+				? NO_FACETS
+				: this.facetCounts(input, filterableFields),
 		]);
 
 		const tableFields = await this.fields.tableValuesFor(

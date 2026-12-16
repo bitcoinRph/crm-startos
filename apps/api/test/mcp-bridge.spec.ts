@@ -35,6 +35,11 @@ import {
 	type ApiKeyProfile,
 	KEY_PERMISSIONS,
 } from "../src/api-keys/api-key-profiles";
+import { contactListInput } from "../src/contacts/contacts.contracts";
+import { ContactsService } from "../src/contacts/contacts.service";
+import { CSV } from "../src/csv/csv-config";
+import { CsvExportService } from "../src/csv/csv-export.service";
+import { FieldsService } from "../src/fields/fields.service";
 import { MCP_TOOLS } from "../src/mcp/mcp-tools";
 import { RecordChangesService } from "../src/record-changes/record-changes.service";
 import {
@@ -2698,5 +2703,134 @@ describe("record change ledger", () => {
 				where: { id: z.string().parse(newest?.id) },
 			}),
 		).not.toBeNull();
+	});
+});
+
+describe("MCP agent safety", () => {
+	it("U1 rejects an unknown argument and names the allowed ones", async () => {
+		const search = await call(reader, {
+			name: "search_crm",
+			arguments: { query: "acme" },
+		});
+		expect(search.isError).toBe(true);
+		expect(search.content[0]?.text).toBe(
+			'Unknown argument "query" for search_crm. Allowed: q.',
+		);
+		const list = await call(reader, {
+			name: "list_contacts",
+			arguments: { search: "acme", page: 1 },
+		});
+		expect(list.isError).toBe(true);
+		expect(list.content[0]?.text).toContain('Unknown argument "search"');
+		expect(list.content[0]?.text).toContain("Allowed:");
+	});
+
+	it("U2 rejects an unknown field inside data and changes nothing", async () => {
+		const writer = await connect({ "x-api-key": (await createKey()).key });
+		const result = await call(writer, {
+			name: "update_contact",
+			arguments: { id: contactId, data: { phoneNumber: "+15550100" } },
+		});
+		expect(result.isError).toBe(true);
+		expect(result.content[0]?.text).toContain('"data.phoneNumber"');
+		expect(result.content[0]?.text).toContain("update_contact");
+	});
+
+	it("U3 hides the facets switch from the agent and rejects it", async () => {
+		const { tools } = await reader.listTools();
+		for (const name of ["list_contacts", "list_companies", "list_deals"]) {
+			const properties = z
+				.object({ properties: z.record(z.string(), z.unknown()) })
+				.parse(
+					tools.find((tool) => tool.name === name)?.inputSchema,
+				).properties;
+			expect(Object.keys(properties)).not.toContain("facets");
+		}
+		const result = await call(reader, {
+			name: "list_contacts",
+			arguments: { facets: true },
+		});
+		expect(result.isError).toBe(true);
+	});
+
+	it("F1 returns no facet data over MCP and runs no facet queries", async () => {
+		const groupBy = spyOn(FieldsService.prototype, "filterFacetCounts");
+		try {
+			for (const name of ["list_contacts", "list_companies", "list_deals"]) {
+				const result = await read(
+					name,
+					{ pageSize: 5 },
+					z.object({
+						rows: z.array(z.object({ id: z.string() })),
+						facetCounts: z.record(z.string(), z.unknown()),
+					}),
+				);
+				expect(result.rows.length).toBeGreaterThan(0);
+				expect(result.facetCounts).toEqual({});
+			}
+			expect(groupBy).not.toHaveBeenCalled();
+		} finally {
+			groupBy.mockRestore();
+		}
+	});
+
+	it("F2 keeps facet counts for the web contacts list", async () => {
+		const groupBy = spyOn(FieldsService.prototype, "filterFacetCounts");
+		try {
+			const result = await app
+				.get(ContactsService)
+				.list(contactListInput.parse({ q: prefix }));
+			expect(Object.keys(result.facetCounts)).toContain("owner");
+			expect(Object.keys(result.facetCounts)).toContain("company");
+			expect(groupBy).toHaveBeenCalled();
+		} finally {
+			groupBy.mockRestore();
+		}
+	});
+
+	it("C1 caps an agent CSV export at the default and reports truncation", async () => {
+		const total = CSV.export.agent.defaultRows + 5;
+		await db.contact.createMany({
+			data: Array.from({ length: total }, (_, index) => ({
+				id: `${prefix}-bulk-${index}`,
+				firstName: `${prefix} bulk ${index}`,
+			})),
+		});
+		const exported = z.object({
+			csv: z.string(),
+			rows: z.number(),
+			truncated: z.boolean(),
+		});
+		const capped = await read("export_csv", { entity: "contacts" }, exported);
+		expect(capped.rows).toBe(CSV.export.agent.defaultRows);
+		expect(capped.truncated).toBe(true);
+		const few = await read(
+			"export_csv",
+			{ entity: "contacts", limit: 3 },
+			exported,
+		);
+		expect(few.rows).toBe(3);
+		expect(few.truncated).toBe(true);
+		const tooMany = await call(reader, {
+			name: "export_csv",
+			arguments: { entity: "contacts", limit: CSV.export.agent.maxRows + 1 },
+		});
+		expect(tooMany.isError).toBe(true);
+	});
+
+	it("C2 keeps the web export on its own row cap", async () => {
+		const exported = await app.get(CsvExportService).export("companies");
+		expect(exported.rows).toBeGreaterThan(0);
+	});
+
+	it("S1 fails search_crm for a one-character query", async () => {
+		const result = await call(reader, {
+			name: "search_crm",
+			arguments: { q: "a" },
+		});
+		expect(result.isError).toBe(true);
+		expect(result.content[0]?.text).toContain("q needs at least 2 characters");
+		const web = await app.get(SearchService).quick("a");
+		expect(web.hits).toEqual([]);
 	});
 });

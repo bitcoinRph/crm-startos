@@ -17,7 +17,7 @@ import {
 	csvImportInput,
 	csvImportOutput,
 } from "./csv.contracts";
-import type { CsvEntity } from "./csv-columns";
+import { CSV } from "./csv-config";
 import { CsvExportService } from "./csv-export.service";
 import { CsvImportService } from "./csv-import.service";
 
@@ -34,8 +34,13 @@ export class CsvRouter {
 		output: csvExportOutput,
 		meta: restMeta("GET", "/csv/export", ["CSV"]),
 	})
-	async export(@Input("entity") entity: CsvEntity) {
-		return this.exporter.export(entity);
+	async export(@Input() input: z.infer<typeof csvExportInput>) {
+		return this.exporter.export(
+			input.entity,
+			input.limit === undefined
+				? CSV.export
+				: { ...CSV.export, maxRows: input.limit },
+		);
 	}
 
 	@Mutation({
