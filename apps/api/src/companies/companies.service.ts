@@ -26,6 +26,7 @@ import { blankToNull, toCents } from "../crm/values";
 import { ConversionService } from "../currency/conversion.service";
 import { InjectDatabase } from "../database/database.constants";
 import { FieldsService } from "../fields/fields.service";
+import { everyTerm } from "../search/search-terms";
 import {
 	activityFacetCounts,
 	activityFilter,
@@ -633,15 +634,10 @@ export class CompaniesService {
 	}
 
 	private searchFilter(q: string): Prisma.CompanyWhereInput {
-		const term = q.trim();
-		if (!term) return {};
-
-		return {
-			OR: [
-				{ name: { contains: term, mode: "insensitive" } },
-				{ domain: { contains: term, mode: "insensitive" } },
-			],
-		};
+		return everyTerm<Prisma.CompanyWhereInput>(q, (literal) => [
+			{ name: { contains: literal, mode: "insensitive" } },
+			{ domain: { contains: literal, mode: "insensitive" } },
+		]);
 	}
 
 	private buildWhere(
