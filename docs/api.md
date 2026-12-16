@@ -404,8 +404,10 @@ third-party handler can create leads but cannot read or change the CRM.
 - **It leaves no row** — a rep may still type these into quick-add; only the *inbox*
   is barred from deciding. `syncAttendees` filters the same addresses beside
   `attendee.resource`.
-- **`isAutomatedAddress` is a separate list about the local part** (`sales@`,
-  `noreply@`), which is why `support@acme.com` never becomes a lead.
+- **`isAutomatedAddress` is a separate list about the local part**, for machine
+  senders only (`noreply@`, `mailer-daemon@`, `bounces@`, `notifications@`). A shared
+  inbox such as `info@`, `sales@` or `support@` is a person: a small customer often
+  writes from one, so it becomes a contact and a company.
 
 ## People on a deal
 
