@@ -243,6 +243,13 @@ report what they *observed* (`crm.signature-block`, `github.account-identity`) a
 `lib/evidence.ts` prices it. A model asked to grade its own certainty will, and will be
 wrong in the direction that looks useful.
 
+- **The code decides primary evidence, never the model.** `scoreEvidence` counts a
+  primary kind only when it carries `observed: true`. Only code sets it:
+  `lib/observed-evidence.ts` for `record_fact` and `identify_contact`, and
+  `lib/socials.ts` for GitHub. It attaches a primary kind only when the value is
+  what the source states — a profile the session's LinkedIn verdict matched to the
+  contact's own address, a message from that address, or an accepted invite. A
+  model-listed primary kind is stored as a citation and caps at `PROBABLE`.
 - **`lib/facts.ts` is the only write path to a contact's fields.** Applies at
   `VERIFIED`, proposes below it, and enforces three things a prompt cannot: never
   overwrite a human, never re-offer a dismissal, never write without a primary source.

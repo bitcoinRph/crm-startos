@@ -61,13 +61,15 @@ call, and the URL sitting there is the verification.
 
 ## Reporting the match
 
-Call `identify_contact` with what you actually saw:
+Call `identify_contact` with what you actually saw. The code confirms the
+primary rows itself: the verdict from this session's lookup, and the name on
+their own replies. The name you pass must be the name that source states.
 
 | What you have | Evidence to record | What happens |
 | --- | --- | --- |
-| `emailMatches` is true | `profile.email-match` | Written to the record. |
-| Employer and name both pass | `linkedin.employer-and-name` | Written to the record. |
-| They replied from that address | `crm.thread-reply` | Written to the record. |
+| `emailMatches` is true | `profile.email-match` | Written to the record, when the code matched that profile this session. |
+| Employer and name both pass | `linkedin.employer-and-name` | Written to the record, when the code matched that profile this session. |
+| They replied from that address | `crm.thread-reply` | Written to the record, when their reply carries that name. |
 | One check passes | `employer-only`, or the profile as `search.cites-profile` | Offered to a rep as a suggestion. |
 | Sources disagree | add a `contradiction` entry | Held. Nobody is shown a guess. |
 

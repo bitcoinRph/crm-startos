@@ -263,12 +263,14 @@ export async function verifyGithub(
 			kind: "github.account-identity",
 			detail,
 			sourceUrl: profile.url,
+			observed: true,
 		});
 	} else if (employed) {
 		evidence.push({
 			kind: "employer-only",
 			detail: `its company reads "${user.company}" but the account is named "${user.name ?? "—"}"`,
 			sourceUrl: profile.url,
+			observed: true,
 		});
 	}
 
@@ -283,6 +285,7 @@ export async function verifyGithub(
 				kind: "web.cited-claim",
 				detail: `the profile links ${person.companyDomain}`,
 				sourceUrl: profile.url,
+				observed: true,
 			});
 		}
 	}
@@ -297,6 +300,7 @@ export async function verifyGithub(
 			kind: "handle.name-form",
 			detail: `the handle "${profile.handle}" is a form of their name`,
 			sourceUrl: profile.url,
+			observed: true,
 		});
 	}
 
