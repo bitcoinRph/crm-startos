@@ -45,7 +45,8 @@ That is the shape of every match: say where to look, never what you will find.
    answers. A record with a LinkedIn URL needs step 2 only.
 3. **Read the verdict, not the profile.** It checks three things:
    - `emailMatches` — the profile lists the address we are identifying.
-   - `employerMatches` — a current position matches the company we have.
+   - `employerMatches` — a current position names the company we have, as a
+     whole name or its domain. "Acme Holdings" is not "Acme".
    - `nameMatches` — the real name is consistent with the email local part
      (`y` + `okonkwo` → Tomi Okonkwo).
 4. **`emailMatches` settles it on its own.** The person put that address on their

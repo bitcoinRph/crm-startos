@@ -250,6 +250,10 @@ wrong in the direction that looks useful.
   what the source states — a profile the session's LinkedIn verdict matched to the
   contact's own address, a message from that address, or an accepted invite. A
   model-listed primary kind is stored as a citation and caps at `PROBABLE`.
+- **Identity matching compares whole names, never parts of them.** In `lib/names.ts`,
+  a handle matches only when it equals a form of the name, and it needs three or more
+  characters. A company matches only on its whole name without a legal suffix, or on
+  its domain. A substring or a prefix is how a colleague gets filed as the contact.
 - **`lib/facts.ts` is the only write path to a contact's fields.** Applies at
   `VERIFIED`, proposes below it, and enforces three things a prompt cannot: never
   overwrite a human, never re-offer a dismissal, never write without a primary source.
