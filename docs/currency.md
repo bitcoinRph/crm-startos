@@ -43,6 +43,8 @@ inverts on ingest.
   `baseAmount` is `Decimal(24, 4)` so amount × rate still fits.
 - **Reporting currency is `AppSetting.reportingCurrency`**, read only through
   `readReportingCurrency`.
+- **The workspace time zone is `AppSetting.timeZone`**, beside the reporting currency.
+  Months and date-only due dates in every total follow it. See `docs/api.md`.
 - **Codes are validated against `isCurrencyCode` (`@crm/db/currency`), not a regex** —
   `z.string().length(3)` accepted `ZZZ`. `isWellFormedCurrency` is separate because
   `Intl` throws on non-three-letter input.

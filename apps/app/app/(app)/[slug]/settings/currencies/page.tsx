@@ -13,6 +13,7 @@ import { requireSession } from "@/lib/session";
 import { HydrateClient } from "@/lib/trpc/hydrate";
 import { getServerQueryClient, getServerTrpc } from "@/lib/trpc/server";
 import { CurrencySettings } from "./currency-settings";
+import { TimeZoneSettings } from "./time-zone-settings";
 
 export const metadata: Metadata = {
 	title: "Currencies",
@@ -46,12 +47,16 @@ async function Currencies() {
 	const trpc = getServerTrpc();
 	const queryClient = getServerQueryClient();
 
-	await queryClient.prefetchQuery(trpc.currency.settings.queryOptions());
+	await Promise.all([
+		queryClient.prefetchQuery(trpc.currency.settings.queryOptions()),
+		queryClient.prefetchQuery(trpc.settings.workspaceTimeZone.queryOptions()),
+	]);
 
 	return (
 		<HydrateClient>
 			<div className="flex max-w-3xl flex-col gap-6">
 				<CurrencySettings />
+				<TimeZoneSettings />
 			</div>
 		</HydrateClient>
 	);

@@ -151,6 +151,20 @@ self-hoster's admin cannot redeploy.
   Only `check-types` and `dev` run it. If the app cannot see a new procedure, it has
   not run.
 
+## One workspace time zone
+
+- **The workspace has one time zone**, `AppSetting.timeZone`, read through
+  `readWorkspaceTimeZone` and resolved by `resolveTimeZone`: the caller's explicit
+  `timeZone`, else the workspace zone, else `UTC`.
+- **Months, "this month", the dashboard trend and date-only due dates use it.** This
+  covers `dashboard.summary`, the `deals.list` closing facet and `deals.stageValues`.
+  A deal is overdue only when its close date is before today in that zone.
+- **The web app never sends `timeZone`.** The server prefetch and the client then share
+  one query key, and an AI agent calling `dashboard_summary` sees the same numbers.
+- **Only an owner or an admin sets it**, with `settings.setWorkspaceTimeZone`, the same
+  rule as the reporting currency. `WorkspaceTimeZoneSync` sets it once from the browser
+  when it is unset.
+
 ## The OpenAPI document is built at runtime, not committed
 
 `GET /openapi.json` serves one document: Nest's own controllers plus a REST bridge

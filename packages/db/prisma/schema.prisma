@@ -1346,6 +1346,8 @@ model AppSetting {
 
   reportingCurrency String?
 
+  timeZone String?
+
   ratesRefreshedAt DateTime?
 
   archiveRetentionDays Int @default(180)

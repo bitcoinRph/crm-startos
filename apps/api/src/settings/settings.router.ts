@@ -1,6 +1,14 @@
 import { Inject } from "@nestjs/common";
-import { Input, Mutation, Query, Router, UseMiddlewares } from "nestjs-trpc";
+import {
+	Ctx,
+	Input,
+	Mutation,
+	Query,
+	Router,
+	UseMiddlewares,
+} from "nestjs-trpc";
 import type { z } from "zod";
+import type { AuthedTrpcContext } from "../trpc/context.types";
 import { AuthMiddleware } from "../trpc/middlewares/auth.middleware";
 import { restMeta } from "../trpc/openapi";
 import {
@@ -11,6 +19,8 @@ import {
 	setAgentModelInput,
 	setArchiveRetentionDaysInput,
 	setResearchKeyInput,
+	setWorkspaceTimeZoneInput,
+	workspaceTimeZoneOutput,
 } from "./settings.contracts";
 import { SettingsService } from "./settings.service";
 
@@ -80,5 +90,25 @@ export class SettingsRouter {
 		@Input() input: z.infer<typeof setArchiveRetentionDaysInput>,
 	) {
 		return this.settings.setArchiveRetention(input.days);
+	}
+
+	@Query({
+		output: workspaceTimeZoneOutput,
+		meta: restMeta("GET", "/settings/time-zone", ["Settings"]),
+	})
+	async workspaceTimeZone(@Ctx() ctx: AuthedTrpcContext) {
+		return this.settings.workspaceTimeZone(ctx.user.id);
+	}
+
+	@Mutation({
+		input: setWorkspaceTimeZoneInput,
+		output: workspaceTimeZoneOutput,
+		meta: restMeta("PATCH", "/settings/time-zone", ["Settings"]),
+	})
+	async setWorkspaceTimeZone(
+		@Ctx() ctx: AuthedTrpcContext,
+		@Input() input: z.infer<typeof setWorkspaceTimeZoneInput>,
+	) {
+		return this.settings.setWorkspaceTimeZone(ctx.user.id, input.timeZone);
 	}
 }

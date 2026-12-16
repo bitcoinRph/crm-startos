@@ -36,6 +36,7 @@ export type CrmCache = {
 	microsoft(options?: Options): Promise<void>;
 	settings(options?: Options): Promise<void>;
 	currency(options?: Options): Promise<void>;
+	timeZone(options?: Options): Promise<void>;
 	workspace(options?: Options): Promise<void>;
 	slack(options?: Options): Promise<void>;
 	sso(options?: Options): Promise<void>;
@@ -294,6 +295,13 @@ export function useCrmCache(): CrmCache {
 					trpc.companies.byId.queryKey(),
 					trpc.dashboard.summary.queryKey(),
 				],
+				options,
+			),
+
+		timeZone: (options) =>
+			run(
+				[trpc.settings.workspaceTimeZone.queryKey()],
+				[...listKeys(), trpc.dashboard.summary.queryKey()],
 				options,
 			),
 

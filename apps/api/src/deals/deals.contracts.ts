@@ -2,6 +2,7 @@ import { DealStage } from "@crm/db";
 import { OPEN_DEAL_STAGES } from "@crm/db/deal-stage";
 import { FIELD_ENTITIES, FIELD_TYPES } from "@crm/db/fields";
 import { z } from "zod";
+import { timeZoneInput } from "../activities/activities.contracts";
 import { bulkIdsInput } from "../crm/bulk";
 import { currencyCode } from "../currency/currency.contracts";
 import { recordFieldValues } from "../fields/fields.contracts";
@@ -35,6 +36,7 @@ export const dealListInput = listInput.extend({
 	fields: z.record(z.string(), z.array(z.string())).default({}),
 	archived: z.boolean().default(false),
 	facets: facetsInput,
+	timeZone: timeZoneInput.optional(),
 });
 
 export type DealListInput = z.infer<typeof dealListInput>;

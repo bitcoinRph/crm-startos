@@ -183,7 +183,7 @@ export const activityCreateOutput = activityEntryOutput;
 
 export const completeOutput = activityEntryOutput;
 
-const timeZoneInput = z
+export const timeZoneInput = z
 	.string()
 	.min(1)
 	.max(ACTIVITIES.followUps.maxTimeZoneLength)

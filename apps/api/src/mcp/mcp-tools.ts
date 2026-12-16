@@ -82,7 +82,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
 		name: "dashboard_summary",
 		procedure: "dashboard.summary",
 		description:
-			"Pipeline totals, the weighted forecast, open deals by stage and recent activity, for the caller or for everyone.",
+			"Pipeline totals, the weighted forecast, open deals by stage and recent activity, for the caller or for everyone. Months and trend buckets follow the optional IANA timeZone, which defaults to the workspace time zone.",
 	},
 	{
 		name: "list_contacts",
