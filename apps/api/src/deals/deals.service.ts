@@ -19,6 +19,8 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common";
+import { ACTIVITIES } from "../activities/activities-config";
+import { localMonthDate, localToday } from "../activities/local-day";
 import { AgentTriggerService } from "../agent/agent-trigger.service";
 import { ARCHIVE } from "../archive/archive-config";
 import {
@@ -838,7 +840,7 @@ export class DealsService {
 		if (input.closing.length > 0) {
 			and.push({
 				OR: input.closing.map((window) =>
-					closingFilter(window as ClosingWindow),
+					closingFilter(window as ClosingWindow, input.timeZone),
 				),
 			});
 		}
@@ -859,7 +861,9 @@ export class DealsService {
 			this.db.deal.groupBy({ by: ["stage"], where, _count: { _all: true } }),
 			this.fields.filterFacetCounts("DEAL", where, filterableFields),
 			...CLOSING_WINDOWS.map((window) =>
-				this.db.deal.count({ where: { AND: [where, closingFilter(window)] } }),
+				this.db.deal.count({
+					where: { AND: [where, closingFilter(window, input.timeZone)] },
+				}),
 			),
 		]);
 
@@ -915,16 +919,20 @@ export class DealsService {
 	}
 }
 
-function closingFilter(window: ClosingWindow): Prisma.DealWhereInput {
+function closingFilter(
+	window: ClosingWindow,
+	timeZone: string = ACTIVITIES.defaultTimeZone,
+): Prisma.DealWhereInput {
 	const now = new Date();
-	const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-	const startOfNextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-	const startOfMonthAfter = new Date(now.getFullYear(), now.getMonth() + 2, 1);
+	const today = localToday(now, timeZone);
+	const startOfMonth = localMonthDate(now, 0, timeZone);
+	const startOfNextMonth = localMonthDate(now, 1, timeZone);
+	const startOfMonthAfter = localMonthDate(now, 2, timeZone);
 
 	switch (window) {
 		case "overdue":
 			return {
-				expectedCloseDate: { lt: now },
+				expectedCloseDate: { lt: today },
 				stage: { in: [...OPEN_DEAL_STAGES] },
 			};
 		case "this-month":

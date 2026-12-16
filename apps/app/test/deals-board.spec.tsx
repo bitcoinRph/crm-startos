@@ -49,13 +49,17 @@ function Seed({ total }: { total: number }) {
 	const trpc = useTRPC();
 	const client = useQueryClient();
 	client.setQueryData(
-		trpc.deals.list.queryKey(dealsBoardInput(dealsSearchParams.defaultInput())),
+		trpc.deals.list.queryKey({
+			...dealsBoardInput(dealsSearchParams.defaultInput()),
+			timeZone: "UTC",
+		}),
 		{ rows, total, facetCounts: {} } as DealList,
 	);
 	client.setQueryData(
-		trpc.deals.stageValues.queryKey(
-			dealsBoardInput(dealsSearchParams.defaultInput()),
-		),
+		trpc.deals.stageValues.queryKey({
+			...dealsBoardInput(dealsSearchParams.defaultInput()),
+			timeZone: "UTC",
+		}),
 		{
 			reportingCurrency: "USD",
 			stages: [

@@ -40,6 +40,7 @@ import { dealStageColor } from "@/lib/deal-stage";
 import { SEARCH_PARAM } from "@/lib/search-param-keys";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
+import { useBrowserTimeZone } from "@/lib/use-browser-time-zone";
 import { useWorkspaceUrl } from "@/lib/use-workspace-url";
 import { overviewParsers } from "./overview-search-params";
 import { SalesDashboard } from "./sales-dashboard";
@@ -100,8 +101,10 @@ export function DashboardSummary() {
 		overviewParsers[SEARCH_PARAM.overview.scope],
 	);
 
+	const timeZone = useBrowserTimeZone();
+
 	const summaryQuery = useQuery({
-		...trpc.dashboard.summary.queryOptions({ scope }),
+		...trpc.dashboard.summary.queryOptions({ scope, timeZone }),
 		placeholderData: (previous) => previous,
 	});
 

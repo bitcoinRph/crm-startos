@@ -1,0 +1,179 @@
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	describe,
+	expect,
+	it,
+	setSystemTime,
+} from "bun:test";
+import { DealStage, db } from "@crm/db";
+import { SETTINGS_ID, writeReportingCurrency } from "@crm/db/settings";
+import type { AgentTriggerService } from "../src/agent/agent-trigger.service";
+import { ActivityStampService } from "../src/crm/activity-stamp.service";
+import { ConversionService } from "../src/currency/conversion.service";
+import { DashboardService } from "../src/dashboard/dashboard.service";
+import { DealsService } from "../src/deals/deals.service";
+import { FieldsService } from "../src/fields/fields.service";
+import { withDiscardedCrmEvents } from "./agent-trigger.stub";
+
+const suffix = process.env.TEST_RUN_ID ?? "time-zone-spec";
+const userId = `user-${suffix}`;
+const domain = `time-zone-${suffix}.test`;
+const LOS_ANGELES = "America/Los_Angeles";
+
+const conversion = new ConversionService(db);
+const dashboard = new DashboardService(db, conversion);
+const deals = new DealsService(
+	db,
+	{ withCrmEvents: withDiscardedCrmEvents } as unknown as AgentTriggerService,
+	new ActivityStampService(db),
+	conversion,
+	new FieldsService(db, { fieldBackfill: async () => undefined } as never),
+);
+
+let companyId: string;
+let previousReportingCurrency: string | null = null;
+
+const listInput = {
+	q: "",
+	page: 1,
+	pageSize: 25,
+	sort: "",
+	dir: "desc" as const,
+	status: "open",
+	owner: [userId],
+	stage: [],
+	closing: ["overdue"],
+	fields: {},
+	archived: false,
+};
+
+async function seed(
+	name: string,
+	data: {
+		stage: DealStage;
+		closedAt?: Date;
+		expectedCloseDate?: Date;
+	},
+) {
+	await db.deal.create({
+		data: {
+			name: `${name} ${suffix}`,
+			companyId,
+			ownerId: userId,
+			amount: 100,
+			currency: "USD",
+			baseAmount: 100,
+			baseCurrency: "USD",
+			...data,
+		},
+	});
+}
+
+async function overdueNames(timeZone?: string) {
+	const result = await deals.list({ ...listInput, timeZone });
+	return result.rows.map((row) => row.name.replace(` ${suffix}`, "")).sort();
+}
+
+beforeAll(async () => {
+	const existing = await db.appSetting.findUnique({
+		where: { id: SETTINGS_ID },
+		select: { reportingCurrency: true },
+	});
+	previousReportingCurrency = existing?.reportingCurrency ?? null;
+	await writeReportingCurrency(db, "USD");
+
+	await db.user.upsert({
+		where: { id: userId },
+		create: {
+			id: userId,
+			name: "Time Zone Tester",
+			email: `owner@${domain}`,
+			emailVerified: true,
+		},
+		update: {},
+	});
+	const company = await db.company.upsert({
+		where: { domain },
+		create: { name: `Time Zone Co ${suffix}`, domain },
+		update: {},
+		select: { id: true },
+	});
+	companyId = company.id;
+
+	await seed("Won at December start", {
+		stage: DealStage.CLOSED_WON,
+		closedAt: new Date("2026-12-01T03:00:00Z"),
+	});
+	await seed("Due today", {
+		stage: DealStage.CONTRACT_SENT,
+		expectedCloseDate: new Date("2026-12-16T00:00:00Z"),
+	});
+	await seed("Due yesterday", {
+		stage: DealStage.CONTRACT_SENT,
+		expectedCloseDate: new Date("2026-12-15T00:00:00Z"),
+	});
+});
+
+afterEach(() => setSystemTime());
+
+afterAll(async () => {
+	await db.deal.deleteMany({ where: { companyId } });
+	await db.company.deleteMany({ where: { domain } });
+	await db.user.deleteMany({ where: { id: userId } });
+	if (previousReportingCurrency) {
+		await writeReportingCurrency(db, previousReportingCurrency);
+	} else {
+		await db.appSetting.updateMany({ data: { reportingCurrency: null } });
+	}
+});
+
+describe("the dashboard months", () => {
+	it("counts a deal closed at 03:00Z on 1 December in December for UTC", async () => {
+		setSystemTime(new Date("2026-12-15T12:00:00Z"));
+		const summary = await dashboard.summary(userId, { scope: "me" });
+
+		expect(summary.wonThisMonth.count).toBe(1);
+		expect(summary.wonPrevMonth.count).toBe(0);
+		expect(summary.trend.at(-1)?.month).toBe("Dec");
+		expect(summary.trend.at(-1)?.won).toBe(100_00);
+	});
+
+	it("counts the same deal in November for Los Angeles", async () => {
+		setSystemTime(new Date("2026-12-15T12:00:00Z"));
+		const summary = await dashboard.summary(userId, {
+			scope: "me",
+			timeZone: LOS_ANGELES,
+		});
+
+		expect(summary.wonThisMonth.count).toBe(0);
+		expect(summary.wonPrevMonth.count).toBe(1);
+		expect(summary.trend.at(-1)?.won).toBe(0);
+		expect(summary.trend.at(-2)?.month).toBe("Nov");
+		expect(summary.trend.at(-2)?.won).toBe(100_00);
+	});
+});
+
+describe("a deal due today", () => {
+	it("is not overdue at 00:30Z in UTC", async () => {
+		setSystemTime(new Date("2026-12-16T00:30:00Z"));
+
+		expect(await overdueNames()).toEqual(["Due yesterday"]);
+	});
+
+	it("is not overdue at 00:30Z in Los Angeles", async () => {
+		setSystemTime(new Date("2026-12-16T00:30:00Z"));
+
+		expect(await overdueNames(LOS_ANGELES)).toEqual([]);
+	});
+
+	it("is overdue the next local day", async () => {
+		setSystemTime(new Date("2026-12-17T08:30:00Z"));
+
+		expect(await overdueNames(LOS_ANGELES)).toEqual([
+			"Due today",
+			"Due yesterday",
+		]);
+	});
+});
