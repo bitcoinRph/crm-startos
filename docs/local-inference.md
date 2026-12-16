@@ -60,7 +60,7 @@ Callers cannot replace these controls.
 | --- | --- | --- |
 | Fixed sales extraction workflow | Available (`crm-ollama`, processed by the dispatch tick) | Available |
 | Root research chat | Unavailable on Ollama (the root prompt and tools exceed 4096 tokens; see FOLLOWUPS.md). Available on the user's Codex connection | Upstream Gateway behavior, or the user's Codex connection |
-| Background research tasks (`identify`, `profile`, `recheck`, and the rest of the research lane) | Closed at once, the record shows `SKIPPED` | Available |
+| Background research tasks (`identify`, `profile`, `recheck`, and the rest of the research lane) | Automatic tasks close at once (`SKIPPED`). Research a person asks for runs on that person's Codex connection, or closes `SKIPPED` without one | Available |
 | Agent builder | Unavailable | Available |
 | Deployed agent runner | Unavailable | Available |
 | Model catalog and model selection | Hidden | Available |

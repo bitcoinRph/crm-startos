@@ -5,8 +5,9 @@ import { defineState } from "eve/context";
 import {
 	type CodexBinding,
 	codexBindingFor,
+	codexCaller,
+	codexOwner,
 	codexSelection,
-	humanCaller,
 } from "./codex/selection";
 import {
 	companyResearchDispatcher,
@@ -115,7 +116,7 @@ async function bindCodex(ctx: InferenceContext): Promise<CodexBinding | null> {
 	const bound = inferenceState.get().codex;
 	if (bound) return bound;
 	if (purposeOf(ctx) !== "research") return null;
-	const userId = humanCaller(ctx, "initiator") ?? humanCaller(ctx, "current");
+	const userId = codexOwner(ctx);
 	if (!userId) return null;
 	const binding = await codexBindingFor(userId);
 	if (binding) inferenceState.update((state) => ({ ...state, codex: binding }));
@@ -145,11 +146,7 @@ export function inferenceModel(role: ModelRole = "root") {
 						: deniedSelection();
 				const codex = role === "root" ? inferenceState.get().codex : null;
 				if (codex)
-					return codexSelection(
-						codex,
-						humanCaller(ctx, "current"),
-						deniedSelection,
-					);
+					return codexSelection(codex, codexCaller(ctx), deniedSelection);
 				const decision = stepDecision(inferenceState.get(), configuredMode());
 				if (decision === "keep") return null;
 				if (decision === "deny") return deniedSelection();

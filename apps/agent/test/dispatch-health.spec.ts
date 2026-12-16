@@ -99,6 +99,7 @@ function directTask(overrides: Partial<LeasedTask> = {}): LeasedTask {
 		budget: 0,
 		attempts: 1,
 		priority: 900,
+		requestedById: null,
 		dueAt: new Date(),
 		...overrides,
 	};

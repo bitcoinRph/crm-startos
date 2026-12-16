@@ -591,8 +591,8 @@ export class ContactsService {
 		};
 	}
 
-	async bulkEnrich(ids: string[]): Promise<BulkResult> {
-		return runBulk(ids, (id) => this.enrich(id));
+	async bulkEnrich(ids: string[], requestedById: string): Promise<BulkResult> {
+		return runBulk(ids, (id) => this.enrich(id, requestedById));
 	}
 
 	async bulkArchive(ids: string[]): Promise<BulkResult> {
@@ -681,7 +681,10 @@ export class ContactsService {
 		};
 	}
 
-	async enrich(id: string): Promise<{ id: string; queued: boolean }> {
+	async enrich(
+		id: string,
+		requestedById: string,
+	): Promise<{ id: string; queued: boolean }> {
 		const contact = await this.db.contact.findUnique({
 			where: { id },
 			select: { id: true, imageUrl: true, linkedinUrl: true, updatedAt: true },
@@ -697,6 +700,7 @@ export class ContactsService {
 				? "A rep asked for a fresh look — they have a LinkedIn profile on file but no picture"
 				: "A rep asked for a fresh look",
 			true,
+			requestedById,
 		);
 
 		if (queued) {

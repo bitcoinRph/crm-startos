@@ -13,6 +13,7 @@ export type LeasedTask = {
 	budget: number;
 	attempts: number;
 	priority: number;
+	requestedById: string | null;
 	dueAt: Date;
 };
 
@@ -62,7 +63,7 @@ export async function claimDue(
 		) AS due
 		WHERE t.id = due.id
 		RETURNING t.id, t."contactId", t."companyId", t."dealId", t.kind, t.reason, t.payload,
-			t.budget, t.attempts, t.priority, t."dueAt";
+			t.budget, t.attempts, t.priority, t."requestedById", t."dueAt";
 	`;
 
 	return claimed.sort(

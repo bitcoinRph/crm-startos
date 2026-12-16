@@ -109,9 +109,12 @@ record points at our copy. Lives in
 | **Research** | everything else | One eve session per row | 12 |
 
 **The research lane needs the Gateway model.** When `CRM_INFERENCE_MODE` is not
-`LEGACY_GATEWAY`, `runResearchLane` starts no session. It closes each claimed task and
-settles its record to `SKIPPED` with the reason in `DISPATCH.research.noModel`. A
-dispatched task has no user, so it never uses a Codex connection.
+`LEGACY_GATEWAY`, `runResearchLane` starts a session only for a task whose
+`requestedById` names a user with an active Codex connection. It closes every other
+claimed task and settles its record to `SKIPPED` with the reason in
+`DISPATCH.research.noModel`. A person who asks for research (`contacts.enrich`, bulk
+enrich, MCP `enrich_contact`) is the requester. Automatic work has no requester.
+`taskAuth` adds `requestedBy`, and only the app runtime principal may bind it (`lib/model.ts`).
 
 **Neither visible kind has anything to decide**, and through a session they queued
 behind sixty LLM runs for 25 minutes (`test/lanes.integration.spec.ts`). **The row says

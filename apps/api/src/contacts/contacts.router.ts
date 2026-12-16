@@ -108,8 +108,8 @@ export class ContactsRouter {
 		output: contactEnrichOutput,
 		meta: restMeta("POST", "/contacts/{id}/enrich", ["Contacts"]),
 	})
-	async enrich(@Input("id") id: string) {
-		return this.contacts.enrich(id);
+	async enrich(@Ctx() ctx: AuthedTrpcContext, @Input("id") id: string) {
+		return this.contacts.enrich(id, ctx.user.id);
 	}
 
 	@Mutation({
@@ -137,8 +137,8 @@ export class ContactsRouter {
 		output: bulkResultOutput,
 		meta: restMeta("POST", "/contacts/bulk-enrich", ["Contacts"]),
 	})
-	async bulkEnrich(@Input("ids") ids: string[]) {
-		return this.contacts.bulkEnrich(ids);
+	async bulkEnrich(@Ctx() ctx: AuthedTrpcContext, @Input("ids") ids: string[]) {
+		return this.contacts.bulkEnrich(ids, ctx.user.id);
 	}
 
 	@Mutation({

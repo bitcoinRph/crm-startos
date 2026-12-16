@@ -12,9 +12,9 @@ export const DISPATCH = {
 		leaseMs: 30 * MINUTE_MS,
 		link: { attempts: 3, retryMs: 250 },
 		noModel: {
-			reason:
-				"Background research needs the Gateway model. This server runs local inference only.",
-			outcome: "Closed without a session. No Gateway model is configured.",
+			automatic:
+				"Automatic research is off on this server. Ask for research on the record to run it on your Codex connection.",
+			noCodex: "Connect Codex in Settings to run research on request.",
 		},
 	},
 
