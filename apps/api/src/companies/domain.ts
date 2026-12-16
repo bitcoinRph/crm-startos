@@ -1,3 +1,5 @@
+import { DOMAIN } from "./domain-config";
+
 export function normalizeDomain(
 	input: string | null | undefined,
 ): string | null {
@@ -23,9 +25,42 @@ export function normalizeDomain(
 export function companyDomain(input: string | null | undefined): string | null {
 	const domain = normalizeDomain(input);
 	if (!domain) return null;
-	return FREE_EMAIL_DOMAINS.has(domain) || isMachineDomain(domain)
-		? null
-		: domain;
+	return isFreeEmailDomain(domain) || isMachineDomain(domain) ? null : domain;
+}
+
+export function registrableDomain(domain: string): string {
+	const labels = domain.split(".");
+	const suffix = labels.slice(-2).join(".");
+	const length = MULTI_LABEL_SUFFIXES.has(suffix) ? 3 : 2;
+	return labels.slice(-length).join(".");
+}
+
+export function closestByDomain<Row extends { domain: string | null }>(
+	domain: string,
+	rows: readonly Row[],
+): Row | undefined {
+	for (const candidate of domainAndParents(domain)) {
+		const row = rows.find((entry) => entry.domain === candidate);
+		if (row) return row;
+	}
+	return undefined;
+}
+
+export function domainAndParents(domain: string): string[] {
+	const labels = domain.split(".");
+	const rootLength = registrableDomain(domain).split(".").length;
+	return labels
+		.slice(0, Math.max(labels.length - rootLength, 0) + 1)
+		.map((_, index) => labels.slice(index).join("."));
+}
+
+function isFreeEmailDomain(domain: string): boolean {
+	const root = registrableDomain(domain);
+	return (
+		FREE_EMAIL_DOMAINS.has(domain) ||
+		FREE_EMAIL_DOMAINS.has(root) ||
+		FREE_MAIL_PROVIDERS.has(root.split(".")[0] ?? "")
+	);
 }
 
 export function domainFromEmail(
@@ -45,6 +80,14 @@ export function isMachineDomain(input: string | null | undefined): boolean {
 		MACHINE_SUFFIXES.some((suffix) => domain.endsWith(suffix))
 	);
 }
+
+const MULTI_LABEL_SUFFIXES: ReadonlySet<string> = new Set(
+	DOMAIN.multiLabelPublicSuffixes,
+);
+
+const FREE_MAIL_PROVIDERS: ReadonlySet<string> = new Set(
+	DOMAIN.freeMailProviders,
+);
 
 const FREE_EMAIL_DOMAINS = new Set([
 	"gmail.com",
