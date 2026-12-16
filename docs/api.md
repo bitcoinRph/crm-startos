@@ -323,8 +323,9 @@ The `intake` key profile holds `intake:write` and nothing else, so a key pasted 
 third-party handler can create leads but cannot read or change the CRM.
 `crm_integration` and legacy keys can also call it. The MCP tool is `intake_submit`.
 
-- **The email is the identity.** It goes through `normalizeEmail`. An existing contact,
-  archived or not, is reused and gets one more note. A new one has `source` `INTAKE`.
+- **The email is the identity.** It goes through `normalizeEmail`. An existing active
+  contact is reused and gets one more note. An archived contact never matches, so the lead
+  becomes a new active contact. A new one has `source` `INTAKE`.
 - **A suppressed address or domain creates nothing.** The answer is `status: "suppressed"`
   with no contact id. Unlike `contacts.create`, intake never clears a suppression.
 - **A new contact queues the agent.** `AgentTriggerService.contactCreated` writes the
