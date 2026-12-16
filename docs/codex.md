@@ -46,6 +46,12 @@ as both of them send theirs.
   conversation binds the initiator's connection at `session.started`. Every
   step checks that the current caller is the same user; another caller gets
   the deny-only model.
+- **Requested research runs on the requester's connection.** A task a person asks
+  for stores `AgentTask.requestedById`. In `LOCAL` or `DISABLED` mode the dispatcher
+  starts the session only when that user has an active connection with a chosen model.
+  The session binds that connection only when its initiator is the app runtime principal
+  (`taskRequester` in `lib/codex/selection.ts`). A `requestedBy` attribute on a user
+  principal is ignored. Automatic research stays off.
 - **Bound at the start, never switched.** A conversation started before a
   connection keeps its earlier route. A changed connection kind ends the
   conversation with `CODEX_UNAVAILABLE`.

@@ -2,10 +2,12 @@ import { EnrichmentStatus } from "@crm/db";
 import { fieldBackfillPayload } from "@crm/validation/field-backfill";
 import { APP_AUTH, type AppAuth } from "./app-auth";
 import { brandOutcome, runBrand } from "./brand";
+import { codexBindingFor } from "./codex/selection";
 import { queueEventAgentRuns } from "./custom-agent-dispatch";
 import { settledWithin } from "./deadline";
 import { DISPATCH } from "./dispatch-config";
 import { markRunning, settle } from "./enrichment";
+import { modeFromEnvironment } from "./inference/mode";
 import { collapsing, runLimited } from "./pool";
 import { runPortrait } from "./portrait";
 import { runSlackChannelJoin } from "./slack-join-task";
@@ -144,6 +146,12 @@ export async function runResearchLane(
 	);
 	if (tasks.length === 0) return 0;
 
+	if (
+		modeFromEnvironment(process.env.CRM_INFERENCE_MODE) !== "LEGACY_GATEWAY"
+	) {
+		return runRequestedResearch(tasks, start, signal);
+	}
+
 	let started = 0;
 
 	await Promise.all(
@@ -155,6 +163,51 @@ export async function runResearchLane(
 	);
 
 	return started;
+}
+
+async function runRequestedResearch(
+	tasks: LeasedTask[],
+	start: (task: LeasedTask) => Promise<{ id: string }>,
+	signal?: AbortSignal,
+): Promise<number> {
+	let started = 0;
+
+	await Promise.all(
+		tasks.map(async (task) => {
+			if (signal?.aborted) return;
+			const { noModel } = DISPATCH.research;
+			if (!task.requestedById) {
+				await closeWithoutModel(task, noModel.automatic);
+				return;
+			}
+			const binding = await codexBindingFor(task.requestedById).catch(
+				() => null,
+			);
+			if (!binding) {
+				await closeWithoutModel(task, noModel.noCodex);
+				return;
+			}
+			started += 1;
+			await beginResearch(task, start);
+		}),
+	);
+
+	return started;
+}
+
+async function closeWithoutModel(
+	task: LeasedTask,
+	reason: string,
+): Promise<void> {
+	try {
+		await markRunning(task);
+		await settle(task, EnrichmentStatus.SKIPPED, reason);
+		await completeTask(task.id, reason);
+	} catch (error) {
+		console.error(
+			`[agent] Task ${task.id} was not closed without a model: ${reasonOf(error)}`,
+		);
+	}
 }
 
 type StartOutcome =
@@ -243,6 +296,7 @@ export function taskAuth(task: LeasedTask, base: AppAuth = APP_AUTH): AppAuth {
 	if (task.contactId) records.contactId = task.contactId;
 	if (task.companyId) records.companyId = task.companyId;
 	if (task.dealId) records.dealId = task.dealId;
+	if (task.requestedById) records.requestedBy = task.requestedById;
 
 	if (task.kind === "field-backfill") {
 		const parsed = fieldBackfillPayload.safeParse(task.payload);

@@ -50,6 +50,8 @@ model User {
 
   apiKeys Apikey[]
 
+  requestedAgentTasks AgentTask[] @relation("AgentTaskRequester")
+
   codexConnection  CodexConnection?
   codexDeviceLogin CodexDeviceLogin?
 
@@ -519,6 +521,9 @@ model AgentTask {
   outcome    String?
 
   subject String?
+
+  requestedById String?
+  requestedBy   User?   @relation("AgentTaskRequester", fields: [requestedById], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
 

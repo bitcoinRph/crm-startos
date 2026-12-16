@@ -99,6 +99,7 @@ function task(overrides: Partial<LeasedTask> = {}): LeasedTask {
 		budget: 4,
 		attempts: 1,
 		priority: 100,
+		requestedById: null,
 		dueAt: new Date(),
 		...overrides,
 	};
