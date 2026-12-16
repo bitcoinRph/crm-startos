@@ -3,13 +3,13 @@
 import { Spinner } from "@crm/ui/components/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@crm/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
+import dynamic from "next/dynamic";
 import {
 	type RecordKind,
 	useFieldsSheet,
 } from "@/components/crm/record-sheet/record-stack";
 import { DetailSheet, DetailSheetHeader } from "@/components/detail-sheet";
 import { useTRPC } from "@/lib/trpc/client";
-import { FieldEditor } from "./field-editor";
 import {
 	ENTITY_TABS,
 	NEW_FIELD,
@@ -17,7 +17,24 @@ import {
 	subtitleFor,
 } from "./fields-copy";
 import { entityOf } from "./fields-entity";
-import { FieldsList } from "./fields-list";
+
+const FieldEditor = dynamic(
+	() => import("./field-editor").then((module) => module.FieldEditor),
+	{ loading: FieldsSheetLoading },
+);
+
+const FieldsList = dynamic(
+	() => import("./fields-list").then((module) => module.FieldsList),
+	{ loading: FieldsSheetLoading },
+);
+
+function FieldsSheetLoading() {
+	return (
+		<div className="flex min-h-0 flex-1 items-center justify-center">
+			<Spinner />
+		</div>
+	);
+}
 
 function FieldsSheetBody({
 	kind,
@@ -66,9 +83,7 @@ function FieldsSheetBody({
 					onClose={onClose}
 				/>
 				{editingKey && query.isPending ? (
-					<div className="flex min-h-0 flex-1 items-center justify-center">
-						<Spinner />
-					</div>
+					<FieldsSheetLoading />
 				) : (
 					<FieldEditor
 						key={editing?.id ?? "new"}
