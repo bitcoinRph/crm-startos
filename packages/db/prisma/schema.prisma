@@ -1769,3 +1769,18 @@ model RecordChange {
   @@index([createdAt])
   @@map("recordChange")
 }
+
+model McpIdempotencyKey {
+  id        String   @id @default(cuid())
+  caller    String
+  key       String
+  tool      String
+  argsHash  String
+  result    String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@unique([caller, key])
+  @@index([expiresAt])
+  @@map("mcpIdempotencyKey")
+}
