@@ -528,7 +528,8 @@ import, mail sync, the agent and raw SQL included.
 - **`recordChanges.revert` is for a person only.** Every key is denied
   (`HUMAN_ONLY_PROCEDURE`). It undoes through the services (`update` with the
   record's fields or one custom field, `archive`/`restore`, `setStage` with the
-  original `closedAt`), so normalisation and events run as for any edit. An undo of an
+  original `closedAt`, or `setClosedAt` when only the close date of a closed deal
+  changed), so normalisation and events run as for any edit. An undo of an
   amount or currency edit writes the stored `fxRate`, `fxRateAt` and `baseAmount` back
   with the amount (`restoreFrozenAmount`), and never takes today's rate. A change made
   before the ledger stored those columns is re-rated at the current rate. Undoing a create archives the record; purge stays a separate, human step.

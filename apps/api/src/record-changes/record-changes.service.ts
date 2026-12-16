@@ -90,7 +90,7 @@ const dealRevert = z
 	.refine(
 		(values) =>
 			values.stage !== undefined ||
-			(values.closedAt === undefined && values.closedReason === undefined),
+			(values.closedAt !== null && values.closedReason === undefined),
 	);
 
 const currentRows = z.array(z.object({ row: changeValues }));
@@ -362,6 +362,8 @@ export class RecordChangesService {
 				actingUserId,
 				closedAt ? new Date(closedAt) : undefined,
 			);
+		else if (closedAt)
+			await this.deals.setClosedAt(recordId, new Date(closedAt));
 		if (archivedAt === null) await this.deals.restore(recordId);
 		if (archivedAt) await this.deals.archive(recordId);
 	}

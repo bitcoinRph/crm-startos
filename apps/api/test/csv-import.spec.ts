@@ -29,6 +29,7 @@ import { ConversionService } from "../src/currency/conversion.service";
 import { DashboardService } from "../src/dashboard/dashboard.service";
 import { DealsService } from "../src/deals/deals.service";
 import { FieldsService } from "../src/fields/fields.service";
+import { RecordChangesService } from "../src/record-changes/record-changes.service";
 import { authorizeApiKeyProcedure } from "../src/trpc/api-key-access";
 import { withDiscardedCrmEvents } from "./agent-trigger.stub";
 
@@ -83,6 +84,7 @@ const contacts = new ContactsService(
 );
 const deals = new DealsService(db, agent, stamp, conversion, fields);
 const dashboard = new DashboardService(db, conversion);
+const changes = new RecordChangesService(db, contacts, companies, deals);
 const exporter = new CsvExportService(db, fields);
 const importer = new CsvImportService(
 	db,
@@ -719,6 +721,42 @@ describe("importing deals", () => {
 			false,
 		);
 		expect(again).toMatchObject({ update: 0, skip: 1, errors: [] });
+	});
+
+	it("undoes an imported close date and brings back the old one", async () => {
+		const closedHeader = [...header, "closedAt"];
+		const row = (closedAt: string) => [
+			"Closed and undone",
+			host("dealer"),
+			"Closed won",
+			"",
+			"",
+			"",
+			"",
+			closedAt,
+		];
+		await run("deals", sheet(closedHeader, [row("2024-03-15")]), false);
+		await run("deals", sheet(closedHeader, [row("2024-04-20")]), false);
+		const deal = await db.deal.findFirstOrThrow({
+			where: { companyId, name: "Closed and undone" },
+		});
+		const change = await db.recordChange.findFirstOrThrow({
+			where: { entity: "DEAL", recordId: deal.id, operation: "UPDATE" },
+			orderBy: [{ createdAt: "desc" }, { sequence: "desc" }],
+		});
+
+		const listed = await changes.list(
+			{ entity: "DEAL", recordId: deal.id, limit: 50 },
+			true,
+		);
+		expect(listed.find((entry) => entry.id === change.id)?.revertible).toBe(
+			true,
+		);
+		await changes.revert(change.id, userId);
+
+		const after = await db.deal.findUniqueOrThrow({ where: { id: deal.id } });
+		expect(after.stage).toBe("CLOSED_WON");
+		expect(after.closedAt?.toISOString()).toBe("2024-03-15T00:00:00.000Z");
 	});
 
 	it("ignores the close date of a deal that stays open", async () => {
