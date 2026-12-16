@@ -14,7 +14,7 @@ Password sign-in is on, so nothing outside your network is needed to get in. Goo
 
 ## Getting set up
 
-Package 1.23.0:0 is Freehold AI CRM. It records every change to a company, contact, deal or custom field with who made it, and a person can undo a field, custom-field, stage or archive change, or forget one change, on the record's **Changes** tab. API keys see which fields changed, not the values. It also has a review queue and rejection for sales proposals, a value on each deal board column, and the REST API with its OpenAPI document on the web interface. Back up before you update. Downloading a package does not update an installed service.
+Package 1.24.0:0 is Freehold AI CRM. Search ignores accents and finds full names, and months and due dates follow the workspace time zone you set in **Settings → Currencies**. Research a person asks for runs on that person's Codex connection, and AI agents on the MCP interface can archive and restore records. It also records every change to a record with who made it, with undo on the record's **Changes** tab, a review queue for sales proposals, and the REST API with its OpenAPI document on the web interface. Back up before you update. The update runs seven database migrations on start. Downloading a package does not update an installed service.
 
 1. Run **Set Sign-in Credentials**. Enter the email address you will use and leave the password empty to generate one. Copy both; the password is shown once.
 2. Start the service and open the **Web UI** interface. Sign in with the email and password from step 1. The first account to sign in owns the workspace.
