@@ -19,6 +19,7 @@ import {
 	DIRECT_KINDS,
 	type LeasedTask,
 	noteSession,
+	releaseForRetry,
 } from "./tasks";
 
 export const VISIBLE_BATCH = DISPATCH.visible.batch;
@@ -221,9 +222,7 @@ async function beginResearch(
 	try {
 		await markRunning(task);
 	} catch (error) {
-		await settle(task, EnrichmentStatus.FAILED, reasonOf(error)).catch(
-			() => {},
-		);
+		await failStart(task, reasonOf(error));
 		return;
 	}
 
@@ -256,7 +255,16 @@ async function reconcileStart(
 		return;
 	}
 
-	await settle(task, EnrichmentStatus.FAILED, outcome.reason).catch(() => {});
+	await failStart(task, outcome.reason);
+}
+
+async function failStart(task: LeasedTask, reason: string): Promise<void> {
+	await settle(task, EnrichmentStatus.FAILED, reason).catch(() => {});
+	await releaseForRetry(task.id).catch((error) => {
+		console.error(
+			`[agent] Task ${task.id} failed and was not released for retry: ${reasonOf(error)}`,
+		);
+	});
 }
 
 export async function linkSession(

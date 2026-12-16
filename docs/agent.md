@@ -153,6 +153,12 @@ it after writing any `AgentTask`.
   retired by `retireExhausted` after `MAX_ATTEMPTS`. A session id that never
   reaches the row after `research.link.attempts` raises `unlinkedSessions` in
   health, so a task running under a session nobody recorded is visible.
+- **A failed research attempt comes back soon, not after the lease.** A start that
+  rejects, `turn.failed` and `session.failed` call `releaseForRetry` (`lib/tasks.ts`):
+  the lease clears and `dueAt` moves out by `research.retry.backoffMs` for that
+  attempt (1, 5, 15 minutes). A session that is still running keeps the 30-minute
+  lease. `MAX_ATTEMPTS` and `retireExhausted` are unchanged, so the last failure
+  retires on the next tick.
 - **`AGENT_BRIDGE_SECRET` unset refuses rather than opens.**
 
 ### `POST /internal/crm/verify-key`

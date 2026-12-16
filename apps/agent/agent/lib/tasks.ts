@@ -146,6 +146,27 @@ export async function noteSession(
 	});
 }
 
+export async function releaseForRetry(
+	taskId: string,
+	backoffMs: readonly number[] = DISPATCH.research.retry.backoffMs,
+): Promise<boolean> {
+	const task = await db.agentTask.findUnique({
+		where: { id: taskId },
+		select: { attempts: true, finishedAt: true },
+	});
+	if (!task || task.finishedAt) return false;
+
+	const step = Math.min(Math.max(task.attempts, 1), backoffMs.length) - 1;
+	const delayMs = backoffMs[step] ?? 0;
+
+	const { count } = await db.agentTask.updateMany({
+		where: { id: taskId, finishedAt: null, attempts: task.attempts },
+		data: { leasedUntil: null, dueAt: new Date(Date.now() + delayMs) },
+	});
+
+	return count > 0;
+}
+
 export async function scheduleTask(input: {
 	contactId?: string | null;
 	companyId?: string | null;

@@ -46,7 +46,7 @@ import { finishRun, runResultOf } from "../lib/run-runtime";
 import { attribute } from "../lib/session-purpose";
 import { createSlackChannel } from "../lib/slack-membership";
 import { reconcileStaleTasks } from "../lib/stale-tasks";
-import { completeTask, taskSubject } from "../lib/tasks";
+import { completeTask, releaseForRetry, taskSubject } from "../lib/tasks";
 
 const TASK_MARKER = "task:";
 const STALE_QUEUE_MS = DISPATCH.sweep.staleQueueMs;
@@ -110,6 +110,20 @@ export async function closeTask(
 	const subject =
 		(await completeTask(taskId, outcome)) ?? (await taskSubject(taskId));
 	if (subject) await settle(subject, status);
+
+	return true;
+}
+
+export async function failTask(
+	token: string | undefined,
+	reason: string,
+): Promise<boolean> {
+	const taskId = taskFromToken(token);
+	if (!taskId) return false;
+
+	const subject = await taskSubject(taskId);
+	if (subject) await settle(subject, EnrichmentStatus.FAILED, reason);
+	await releaseForRetry(taskId);
 
 	return true;
 }
@@ -354,15 +368,10 @@ export default defineChannel({
 		},
 
 		async "turn.failed"(data, channel) {
-			const taskId = taskFromToken(channel.continuationToken);
 			const reason =
 				eveTurnFailure.parse(data).message ?? "The agent turn failed.";
 
-			if (taskId) {
-				const subject = await taskSubject(taskId);
-				if (subject) await settle(subject, EnrichmentStatus.FAILED, reason);
-				return;
-			}
+			if (await failTask(channel.continuationToken, reason)) return;
 
 			const conversationId = builderIdFromToken(channel.continuationToken);
 			if (conversationId) {
@@ -453,6 +462,15 @@ export default defineChannel({
 		},
 
 		async "session.failed"(data, channel) {
+			if (
+				await failTask(
+					channel.continuationToken,
+					eveTurnFailure.parse(data).message ?? "The agent session failed.",
+				)
+			) {
+				return;
+			}
+
 			const conversationId = builderIdFromToken(channel.continuationToken);
 			if (conversationId) {
 				const { db } = await import("@crm/db");
