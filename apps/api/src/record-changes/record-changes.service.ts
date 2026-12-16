@@ -76,6 +76,10 @@ const dealRevert = z
 		ownerId: z.string(),
 		amount: z.number().nullable(),
 		currency: z.string(),
+		baseAmount: z.number().nullable(),
+		baseCurrency: z.string().nullable(),
+		fxRate: z.number().nullable(),
+		fxRateAt: timestamp,
 		expectedCloseDate: timestamp,
 		stage: z.enum(DealStage),
 		closedAt: timestamp,
@@ -318,12 +322,37 @@ export class RecordChangesService {
 			closedAt,
 			closedReason,
 			amount,
+			currency,
+			baseAmount,
+			baseCurrency,
+			fxRate,
+			fxRateAt,
 			expectedCloseDate,
 			...rest
 		} = revert.plan;
 		const update: DealUpdateInput = { ...rest };
-		if (amount !== undefined)
-			update.amountCents = amount === null ? null : Math.round(amount * 100);
+		const frozen =
+			baseAmount !== undefined ||
+			baseCurrency !== undefined ||
+			fxRate !== undefined ||
+			fxRateAt !== undefined;
+		if (frozen) {
+			await this.deals.restoreFrozenAmount(recordId, {
+				amount,
+				currency,
+				baseAmount,
+				baseCurrency,
+				fxRate,
+				fxRateAt:
+					fxRateAt === undefined || fxRateAt === null
+						? fxRateAt
+						: new Date(fxRateAt),
+			});
+		} else {
+			if (currency !== undefined) update.currency = currency;
+			if (amount !== undefined)
+				update.amountCents = amount === null ? null : Math.round(amount * 100);
+		}
 		if (expectedCloseDate !== undefined)
 			update.expectedCloseDate = expectedCloseDate;
 		if (Object.keys(update).length) await this.deals.update(recordId, update);

@@ -1,5 +1,6 @@
 import { DealStage } from "@crm/db";
 import { isCurrencyCode } from "@crm/db/currency";
+import { isClosedStage } from "@crm/db/deal-stage";
 import { z } from "zod";
 import { normalizeDomain } from "../companies/domain";
 import { MAX_AMOUNT_CENTS } from "../deals/deals.contracts";
@@ -124,18 +125,34 @@ export const contactRow = z.object({
 	ownerEmail: emailCell,
 });
 
-export const dealRow = z.object({
-	name: z.string().trim().min(1, "is required."),
-	description: cell,
-	companyDomain: domainCell,
-	companyName: cell,
-	stage: stageCell,
-	closedReason: cell,
-	amount: amountCell,
-	currency: currencyCell,
-	expectedCloseDate: closeDateCell,
-	ownerEmail: emailCell,
-});
+export const dealRow = z
+	.object({
+		name: z.string().trim().min(1, "is required."),
+		description: cell,
+		companyDomain: domainCell,
+		companyName: cell,
+		stage: stageCell,
+		closedReason: cell,
+		amount: amountCell,
+		currency: currencyCell,
+		expectedCloseDate: closeDateCell,
+		closedAt: closeDateCell,
+		ownerEmail: emailCell,
+	})
+	.superRefine((row, context) => {
+		if (
+			row.closedAt !== undefined &&
+			row.stage !== undefined &&
+			isClosedStage(row.stage) &&
+			new Date(row.closedAt).getTime() > Date.now()
+		) {
+			context.addIssue({
+				code: "custom",
+				path: ["closedAt"],
+				message: "is in the future. A closed deal cannot close later than now.",
+			});
+		}
+	});
 
 export type CompanyRow = z.infer<typeof companyRow>;
 export type ContactRow = z.infer<typeof contactRow>;

@@ -485,7 +485,9 @@ import, mail sync, the agent and raw SQL included.
 - **Only real changes are rows.** An update stores the changed columns only, minus
   the bookkeeping columns the trigger is created with (`updatedAt`,
   `lastActivityAt`, enrichment status, the deal's `stageChangedAt` and exchange-rate
-  columns). A create stores the operation, not the values. A custom-field insert or
+  columns). A deal update that changes `amount` or `currency` also stores
+  `baseAmount`, `baseCurrency`, `fxRate` and `fxRateAt`, so an undo can restore the
+  frozen rate. A create stores the operation, not the values. A custom-field insert or
   delete is an update of that field's value, with `fieldId` set.
 - **A purge forgets the record.** Deleting a company, contact or deal deletes its
   ledger rows in the same statement. A field-value delete cascaded from a purged
@@ -499,8 +501,10 @@ import, mail sync, the agent and raw SQL included.
 - **`recordChanges.revert` is for a person only.** Every key is denied
   (`HUMAN_ONLY_PROCEDURE`). It undoes through the services (`update` with the
   record's fields or one custom field, `archive`/`restore`, `setStage` with the
-  original `closedAt`), so normalisation, exchange rates and events run as for any
-  edit. Undoing a create archives the record; purge stays a separate, human step.
+  original `closedAt`), so normalisation and events run as for any edit. An undo of an
+  amount or currency edit writes the stored `fxRate`, `fxRateAt` and `baseAmount` back
+  with the amount (`restoreFrozenAmount`), and never takes today's rate. A change made
+  before the ledger stored those columns is re-rated at the current rate. Undoing a create archives the record; purge stays a separate, human step.
 - **An undo cannot overwrite a newer edit.** It runs inside
   `runWithChangeExpectation`, which the pool sends as `crm.expect`: the change's
   `after` values. The trigger refuses, in the same statement and under the row
@@ -539,7 +543,7 @@ export is a plain query, and an agent can call it too.
   - contacts: `id, firstName, lastName, email, phone, title, linkedinUrl, twitterUrl,
     githubUrl, companyDomain, companyName, ownerEmail, source, createdAt`
   - deals: `id, name, description, companyDomain, companyName, stage, closedReason, amount,
-    currency, expectedCloseDate, ownerEmail, createdAt`
+    currency, expectedCloseDate, closedAt, ownerEmail, createdAt`
 - **A deal `amount` is in major units** (`1234.50`) beside its `currency`. `baseAmount`
   never leaves, because it is derived (`docs/currency.md`).
 - **Custom fields are written as people read them.** A SELECT is its option label, a
@@ -565,9 +569,14 @@ Always send `dryRun: true` first. It reads and plans, and it writes nothing.
     `Website URL`, `Phone Number`, `Country/Region`, `LinkedIn Company Page`; contacts
     `First Name`, `Last Name`, `Email Address`, `Phone Number`, `Job Title`,
     `Company Domain Name`, `Company Name`, `Associated Company`; deals `Deal Name`,
-    `Deal Description`, `Deal Stage`, `Close Date`, `Company Domain Name`, `Company Name`,
-    `Associated Company`. `Email`, `Phone`, `Industry`, `City`, `Amount` and the like
+    `Deal Description`, `Deal Stage`, `Close Date` (the expected close date), `Closed Date`
+    (`closedAt`), `Company Domain Name`, `Company Name`, `Associated Company`. `Email`, `Phone`, `Industry`, `City`, `Amount` and the like
     already match a column.
+  - **`closedAt` is the date a deal closed.** It is read when a deal is created in a
+    closed stage and when an update moves a deal to a closed stage, so imported history
+    keeps its real dates. A malformed date is a row error. A date in the future on a
+    closed stage is a row error. It is ignored for an open stage and for a deal that
+    stays in its stage.
   - **Stages** are the `DealStage` names or their words, in any case: `Closed won`,
     `CLOSED_WON`, `Unqualified`. A stage the CRM does not have is a row error.
 - **Rows are validated with Zod.** A bad row is a line in `errors` with its row number

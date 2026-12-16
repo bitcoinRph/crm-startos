@@ -288,7 +288,7 @@ export class DealsService {
 		};
 	}
 
-	async create(input: DealCreateInput) {
+	async create(input: DealCreateInput, options: { closedAt?: Date } = {}) {
 		const stage = input.stage ?? "DEMO_BOOKED";
 		const closed = isClosedStage(stage);
 		const now = new Date();
@@ -310,7 +310,7 @@ export class DealsService {
 						ownerId: input.ownerId,
 						stage,
 						stageChangedAt: now,
-						closedAt: closed ? now : null,
+						closedAt: closed ? (options.closedAt ?? now) : null,
 						amount: fromCents(input.amountCents),
 						currency,
 						...fx,
@@ -402,6 +402,38 @@ export class DealsService {
 					data,
 					select: { id: true, name: true },
 				});
+			});
+		} catch (error) {
+			throw this.translate(error, id);
+		}
+	}
+
+	async restoreFrozenAmount(
+		id: string,
+		values: {
+			amount?: number | null;
+			currency?: string;
+			baseAmount?: number | null;
+			baseCurrency?: string | null;
+			fxRate?: number | null;
+			fxRateAt?: Date | null;
+		},
+	) {
+		try {
+			await this.db.deal.update({
+				where: { id },
+				data: {
+					amount: values.amount,
+					currency:
+						values.currency === undefined
+							? undefined
+							: normalizeCurrency(values.currency),
+					baseAmount: values.baseAmount,
+					baseCurrency: values.baseCurrency,
+					fxRate: values.fxRate,
+					fxRateAt: values.fxRateAt,
+				},
+				select: { id: true },
 			});
 		} catch (error) {
 			throw this.translate(error, id);
