@@ -20,14 +20,12 @@ context until you read them, and the rules in them are not optional.
 | `.github/workflows`, versions, changelog, how a change reaches `release` | `CONTRIBUTING.md` |
 
 Also check `.agents/skills/` for a relevant skill before starting — better-auth,
-prisma, nestjs-trpc, eve, shadcn, nuqs and others have one. Tell the user which
-rules and skills you read.
+prisma, nestjs-trpc, eve, shadcn, nuqs and others have one.
 
 ## Always true
 
 - **Never add code comments.** Not to new code, not to code you edit. `bun run lint:slop` fails on
   every comment except tool directives (`repo-rules/no-code-comments`).
-- **No coauthoring commits.** No `Co-Authored-By` trailer, ever.
 - **Intelligence lives in `apps/agent`, never in the API.** No vendor client, no
   enrichment, no scoring, no identity matching in Nest — it writes an `AgentTask`
   row and lets the agent decide. See `docs/api.md`.
@@ -58,7 +56,8 @@ Write every message, every report and every issue in **ASD-STE100**
 - Active voice. Present tense. No conditionals.
 - One word for one meaning. Do not use synonyms for variety.
 - Say the effect, not only the cause.
-- No hedging: never "may", "might", "possibly", "somewhat".
+- Keep each hedge at its true strength. Use "may" only when the result is
+  not known, and never to soften a known fact.
 
 Use exactly this shape:
 
@@ -252,54 +251,3 @@ it:
 ## Design
 
 @docs/design.md
-
-## Median Tasks
-
-Median can use a project-local workspace binding. If this repository has
-`.median/config.json`, run `mdn` commands from inside this repository so the
-correct Median workspace profile is selected. The local config stores only a
-profile name; API keys stay in your user config.
-
-To bind this repository to a workspace:
-
-```
-mdn setup --local
-```
-
-Before starting work, check your assigned tasks:
-
-```
-mdn tasks --agent <your-agent-name>
-```
-
-When picking up a task:
-
-```
-mdn status <TASK-CODE> in_progress --agent <your-agent-name>
-```
-
-When completing a task:
-
-```
-mdn status <TASK-CODE> ready --agent <your-agent-name>
-```
-
-To create a new task:
-
-```
-mdn create --title "Description" --status todo --priority medium --agent <your-agent-name>
-```
-
-## Commit Messages & Pull Requests
-
-Always include the Median task ID in commit messages and PR titles so tasks get marked automatically.
-
-```
-git commit -m "MDN-42 fix: resolve auth token expiry"
-```
-
-For pull requests, include the task ID in the title:
-
-```
-MDN-42 fix: resolve auth token expiry
-```
