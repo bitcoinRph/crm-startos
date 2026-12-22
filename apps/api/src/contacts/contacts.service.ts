@@ -26,6 +26,7 @@ import { type BulkResult, requireOwner, runBulk } from "../crm/bulk";
 import { blankToNull, normalizeEmail, toCents } from "../crm/values";
 import { InjectDatabase } from "../database/database.constants";
 import { FieldsService } from "../fields/fields.service";
+import { everyTerm, foldTerms, type SearchTerm } from "../search/search-terms";
 import {
 	activityFacetCounts,
 	activityFilter,
@@ -33,6 +34,7 @@ import {
 	countsByKey,
 	FACET_UNASSIGNED,
 	type ListResult,
+	NO_FACETS,
 	type OrderByColumns,
 	ownerFilter,
 	paginate,
@@ -104,8 +106,11 @@ export class ContactsService {
 	) {}
 
 	async list(input: ContactListInput): Promise<ListResult<ContactRow>> {
-		const filterableFields = await this.fields.filterableFieldsFor("CONTACT");
-		const where = this.buildWhere(input, filterableFields);
+		const [filterableFields, terms] = await Promise.all([
+			this.fields.filterableFieldsFor("CONTACT"),
+			foldTerms(this.db, input.q),
+		]);
+		const where = this.buildWhere(input, terms, filterableFields);
 		const { skip, take } = paginate(input);
 
 		const [rows, total, facetCounts] = await Promise.all([
@@ -130,7 +135,9 @@ export class ContactsService {
 				},
 			}),
 			this.db.contact.count({ where }),
-			this.facetCounts(input, filterableFields),
+			input.facets === false
+				? NO_FACETS
+				: this.facetCounts(input, terms, filterableFields),
 		]);
 
 		const tableFields = await this.fields.tableValuesFor(
@@ -268,20 +275,8 @@ export class ContactsService {
 	) {
 		const email = normalizeEmail(input.email ?? "");
 
-		if (email) {
-			const existing = await this.db.contact.findFirst({
-				where: {
-					email: { equals: email, mode: "insensitive" },
-					archivedAt: null,
-				},
-				select: { id: true, firstName: true, lastName: true },
-			});
-			if (existing) {
-				throw new ConflictException(
-					`${[existing.firstName, existing.lastName].filter(Boolean).join(" ")} already uses ${email}.`,
-				);
-			}
-		}
+		const duplicate = await this.emailConflict(email);
+		if (duplicate) throw duplicate;
 
 		const companyId =
 			input.companyId ??
@@ -291,7 +286,7 @@ export class ContactsService {
 					})
 				: null);
 
-		const contact = await this.agent.withCrmEvents(async (tx, emit) => {
+		const write = this.agent.withCrmEvents(async (tx, emit) => {
 			await this.allowAgain(tx, email);
 
 			const created = await tx.contact.create({
@@ -327,6 +322,9 @@ export class ContactsService {
 			});
 			return created;
 		});
+		const contact = await write.catch((error: Error) =>
+			this.createConflict(error, email),
+		);
 
 		this.logger.log({ message: "Contact created", contactId: contact.id });
 
@@ -587,8 +585,8 @@ export class ContactsService {
 		};
 	}
 
-	async bulkEnrich(ids: string[]): Promise<BulkResult> {
-		return runBulk(ids, (id) => this.enrich(id));
+	async bulkEnrich(ids: string[], requestedById: string): Promise<BulkResult> {
+		return runBulk(ids, (id) => this.enrich(id, requestedById));
 	}
 
 	async bulkArchive(ids: string[]): Promise<BulkResult> {
@@ -677,7 +675,10 @@ export class ContactsService {
 		};
 	}
 
-	async enrich(id: string): Promise<{ id: string; queued: boolean }> {
+	async enrich(
+		id: string,
+		requestedById: string,
+	): Promise<{ id: string; queued: boolean }> {
 		const contact = await this.db.contact.findUnique({
 			where: { id },
 			select: { id: true, imageUrl: true, linkedinUrl: true, updatedAt: true },
@@ -693,6 +694,7 @@ export class ContactsService {
 				? "A rep asked for a fresh look — they have a LinkedIn profile on file but no picture"
 				: "A rep asked for a fresh look",
 			true,
+			requestedById,
 		);
 
 		if (queued) {
@@ -785,18 +787,12 @@ export class ContactsService {
 		return { contactId: fact.contactId, field: fact.field, applied: accepted };
 	}
 
-	private searchFilter(q: string): Prisma.ContactWhereInput {
-		const term = q.trim();
-		if (!term) return {};
-
-		return {
-			OR: [
-				{ firstName: { contains: term, mode: "insensitive" } },
-				{ lastName: { contains: term, mode: "insensitive" } },
-				{ email: { contains: term, mode: "insensitive" } },
-				{ company: { name: { contains: term, mode: "insensitive" } } },
-			],
-		};
+	private searchFilter(terms: SearchTerm[]): Prisma.ContactWhereInput {
+		return everyTerm<Prisma.ContactWhereInput>(terms, (search) => [
+			{ searchName: { contains: search.folded } },
+			{ email: { contains: search.literal, mode: "insensitive" } },
+			{ company: { searchName: { contains: search.folded } } },
+		]);
 	}
 
 	private companyFilter(
@@ -812,10 +808,11 @@ export class ContactsService {
 
 	private buildWhere(
 		input: ContactListInput,
+		terms: SearchTerm[],
 		filterableFields: FieldDefinitionWithOptions[],
 	): Prisma.ContactWhereInput {
 		const and: Prisma.ContactWhereInput[] = [
-			this.searchFilter(input.q),
+			this.searchFilter(terms),
 			archivedFilter(input.archived),
 			...this.fields.fieldFilters(filterableFields, input.fields),
 		];
@@ -843,10 +840,11 @@ export class ContactsService {
 
 	private async facetCounts(
 		input: ContactListInput,
+		terms: SearchTerm[],
 		filterableFields: FieldDefinitionWithOptions[],
 	) {
 		const where = {
-			AND: [this.searchFilter(input.q), archivedFilter(input.archived)],
+			AND: [this.searchFilter(terms), archivedFilter(input.archived)],
 		};
 
 		const [
@@ -910,6 +908,37 @@ export class ContactsService {
 				]),
 			),
 		};
+	}
+
+	private async emailConflict(
+		email: string | null,
+	): Promise<ConflictException | null> {
+		if (!email) return null;
+		const existing = await this.db.contact.findFirst({
+			where: {
+				email: { equals: email, mode: "insensitive" },
+				archivedAt: null,
+			},
+			select: { id: true, firstName: true, lastName: true },
+		});
+		return existing
+			? new ConflictException(
+					`${[existing.firstName, existing.lastName].filter(Boolean).join(" ")} already uses ${email}.`,
+				)
+			: null;
+	}
+
+	private async createConflict(
+		cause: Error,
+		email: string | null,
+	): Promise<never> {
+		const duplicate =
+			cause instanceof PrismaNamespace.PrismaClientKnownRequestError &&
+			cause.code === "P2002"
+				? await this.emailConflict(email)
+				: null;
+		if (duplicate) throw duplicate;
+		return this.translate(cause, email ?? "");
 	}
 
 	private translate(cause: unknown, id: string): never {

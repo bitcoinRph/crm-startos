@@ -16,6 +16,7 @@ import {
 import { AppModule } from "./app.module";
 import { ContextLogger } from "./logging/context-logger";
 import { createMcpBridge, MCP_PATH, type McpBridge } from "./mcp/mcp-bridge";
+import { McpIdempotencyService } from "./mcp/mcp-idempotency.service";
 import { REST_BRIDGE_PATH, restBridgeRouter } from "./trpc/openapi";
 import { createBaseTrpcContext } from "./trpc/trpc.context";
 
@@ -121,7 +122,7 @@ export async function createApp(): Promise<NestExpressApplication> {
 		createContext: ({ req }) => createBaseTrpcContext(req),
 	});
 
-	mcpBridge = createMcpBridge(appRouter);
+	mcpBridge = createMcpBridge(appRouter, app.get(McpIdempotencyService));
 
 	return app;
 }

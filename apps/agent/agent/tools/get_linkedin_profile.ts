@@ -8,6 +8,7 @@ import {
 } from "../lib/capabilities";
 import { spend } from "../lib/focus";
 import { verdictFor } from "../lib/identity";
+import { observeProfile } from "../lib/observed-evidence";
 import { personByProfileUrl } from "../lib/people";
 import { storePortrait } from "../lib/portrait";
 
@@ -42,10 +43,13 @@ export default defineTool({
 		}
 
 		const person = result.person;
-		const verdict = verdictFor(person, { email, companyName, companyDomain });
+		const sourceUrl = person.profileUrl ?? requestedUrl;
+		const observed = await observeProfile({ email, person, sourceUrl });
+		const verdict =
+			observed ?? verdictFor(person, { email, companyName, companyDomain });
 
 		const portrait =
-			contactId && verdict.isSamePerson
+			contactId && observed?.isSamePerson
 				? await storePortrait({
 						contactId,
 						sourceUrl: person.photoUrl,
@@ -56,7 +60,7 @@ export default defineTool({
 		return {
 			found: true as const,
 			profile: person,
-			sourceUrl: person.profileUrl ?? requestedUrl,
+			sourceUrl,
 			photo: portrait ?? undefined,
 			verdict,
 		};

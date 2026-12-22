@@ -1,5 +1,40 @@
 # Changelog
 
+## [1.24.0](https://github.com/bitcoinRph/crm-startos/compare/v1.23.1...v1.24.0) (2026-12-16)
+
+
+### Features
+
+* **agent:** run requested research on the requester's Codex connection and stop wasted background runs ([#78](https://github.com/bitcoinRph/crm-startos/issues/78)) ([ee86315](https://github.com/bitcoinRph/crm-startos/commit/ee86315d8fdffec5a61ae0315774fef94ae9bd89))
+* **api:** MCP create tools accept an idempotency key, and agents can archive and restore records ([#82](https://github.com/bitcoinRph/crm-startos/issues/82)) ([dbe3656](https://github.com/bitcoinRph/crm-startos/commit/dbe3656f7cced3e3a4a4419d6e5a0f08dd11470d))
+* **api:** search ignores accents ([#86](https://github.com/bitcoinRph/crm-startos/issues/86)) ([699eef1](https://github.com/bitcoinRph/crm-startos/commit/699eef147235a6c8ab3e3153be461a5b2d33af9b))
+* one workspace time zone for months and due dates ([#79](https://github.com/bitcoinRph/crm-startos/issues/79)) ([9f824fa](https://github.com/bitcoinRph/crm-startos/commit/9f824fab965328e532945f6c086ba801fd4da6d2))
+
+
+### Fixes
+
+* a task due today is not overdue, and CSV import updates the close date of a closed deal ([#81](https://github.com/bitcoinRph/crm-startos/issues/81)) ([68e2851](https://github.com/bitcoinRph/crm-startos/commit/68e28518fd782c7f30d365d01297d7c4299fc971))
+* **agent:** code decides primary evidence, and identity matching needs whole names ([#83](https://github.com/bitcoinRph/crm-startos/issues/83)) ([9756a86](https://github.com/bitcoinRph/crm-startos/commit/9756a860b421913c98bcc7c4a112a2471ab3b966))
+* **agent:** retry a failed research turn after a short backoff, and start the sales worker at once ([#84](https://github.com/bitcoinRph/crm-startos/issues/84)) ([38d00c2](https://github.com/bitcoinRph/crm-startos/commit/38d00c2d6b52b397ba275c6e629fdb12c75641c9))
+* **api:** CSV import keeps real close dates and undo restores a deal's frozen rate ([#77](https://github.com/bitcoinRph/crm-startos/issues/77)) ([b9fc9a0](https://github.com/bitcoinRph/crm-startos/commit/b9fc9a0c206dba217af23821f47afb2ed4895656))
+* **api:** mail links subdomains to the parent company, keeps info@ senders, and a duplicate create returns a conflict ([#80](https://github.com/bitcoinRph/crm-startos/issues/80)) ([e655336](https://github.com/bitcoinRph/crm-startos/commit/e6553362283984dacd69f41b79815ad458e83c1b))
+* **api:** MCP rejects unknown arguments and stops sending UI-only data to agents ([#75](https://github.com/bitcoinRph/crm-startos/issues/75)) ([23f1925](https://github.com/bitcoinRph/crm-startos/commit/23f1925e4d04739e47e87dced0602232e069a1f8))
+* **api:** search finds full names, ignores wildcards, uses trigram indexes ([#73](https://github.com/bitcoinRph/crm-startos/issues/73)) ([181d100](https://github.com/bitcoinRph/crm-startos/commit/181d100b3333c84f1183e9789f57dd28e9ad5150))
+* **api:** stable list paging and new leads never land on archived records ([#74](https://github.com/bitcoinRph/crm-startos/issues/74)) ([4657341](https://github.com/bitcoinRph/crm-startos/commit/46573414a7a4bee9cd61005881561855630caa19))
+
+
+### Performance
+
+* **app:** load record sheets on demand and stop re-checking the workspace on every prefetch ([#76](https://github.com/bitcoinRph/crm-startos/issues/76)) ([441e787](https://github.com/bitcoinRph/crm-startos/commit/441e7872316341c177679aa3db755c247b78cdab))
+* **app:** reuse server-fetched users and load drag-and-drop only where it is used ([#85](https://github.com/bitcoinRph/crm-startos/issues/85)) ([b87bfa3](https://github.com/bitcoinRph/crm-startos/commit/b87bfa31524c195ea22cf250f2c77bf7e44f1e98))
+
+## [1.23.1](https://github.com/bitcoinRph/crm-startos/compare/v1.23.0...v1.23.1) (2026-12-06)
+
+
+### Fixes
+
+* **agent:** log start-up and telemetry lines to stderr and lint console calls ([#64](https://github.com/bitcoinRph/crm-startos/issues/64)) ([7d3e288](https://github.com/bitcoinRph/crm-startos/commit/7d3e288b12d5d535692297af2411c1deaaf29f3b))
+
 ## [1.23.0](https://github.com/bitcoinRph/crm-startos/compare/v1.22.1...v1.23.0) (2026-10-24)
 
 

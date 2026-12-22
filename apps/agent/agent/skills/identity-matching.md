@@ -43,9 +43,12 @@ That is the shape of every match: say where to look, never what you will find.
    Both calls cost the same, and they are the most expensive you have. Two or
    three lookups is the whole budget for a contact, so do not run both when one
    answers. A record with a LinkedIn URL needs step 2 only.
-3. **Read the verdict, not the profile.** It checks three things:
+3. **Read the verdict, not the profile.** When the address belongs to a CRM
+   contact, the verdict checks the company the CRM holds, not the one you passed.
+   It checks three things:
    - `emailMatches` — the profile lists the address we are identifying.
-   - `employerMatches` — a current position matches the company we have.
+   - `employerMatches` — a current position names the company we have, as a
+     whole name or its domain. "Acme Holdings" is not "Acme".
    - `nameMatches` — the real name is consistent with the email local part
      (`y` + `okonkwo` → Tomi Okonkwo).
 4. **`emailMatches` settles it on its own.** The person put that address on their
@@ -61,13 +64,15 @@ call, and the URL sitting there is the verification.
 
 ## Reporting the match
 
-Call `identify_contact` with what you actually saw:
+Call `identify_contact` with what you actually saw. The code confirms the
+primary rows itself: the verdict from this session's lookup, and the name on
+their own replies. The name you pass must be the name that source states.
 
 | What you have | Evidence to record | What happens |
 | --- | --- | --- |
-| `emailMatches` is true | `profile.email-match` | Written to the record. |
-| Employer and name both pass | `linkedin.employer-and-name` | Written to the record. |
-| They replied from that address | `crm.thread-reply` | Written to the record. |
+| `emailMatches` is true | `profile.email-match` | Written to the record, when the code matched that profile this session. |
+| Employer and name both pass | `linkedin.employer-and-name` | Written to the record, when the code matched that profile this session. |
+| They replied from that address | `crm.thread-reply` | Written to the record, when their reply carries that name. |
 | One check passes | `employer-only`, or the profile as `search.cites-profile` | Offered to a rep as a suggestion. |
 | Sources disagree | add a `contradiction` entry | Held. Nobody is shown a guess. |
 

@@ -41,9 +41,11 @@ function anchorId(anchor: TimelineAnchor): string {
 export function TimelineEntry({
 	entry,
 	anchor,
+	todayStart,
 }: {
 	entry: TimelineEntryData;
 	anchor: TimelineAnchor;
+	todayStart: string | null;
 }) {
 	const trpc = useTRPC();
 	const cache = useCrmCache();
@@ -61,7 +63,8 @@ export function TimelineEntry({
 		isTask &&
 		!done &&
 		entry.dueAt !== null &&
-		new Date(entry.dueAt) < new Date();
+		todayStart !== null &&
+		new Date(entry.dueAt) < new Date(todayStart);
 
 	const change =
 		entry.type === "STAGE_CHANGE" ? stageChange.parse(entry.meta) : null;

@@ -1,14 +1,15 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import type { Evidence, EvidenceKind } from "../lib/evidence";
+import type { EvidenceKind } from "../lib/evidence";
 import { WEIGHTS } from "../lib/evidence";
 import { recordFact } from "../lib/facts";
 import { focusOn } from "../lib/focus";
+import { withObservedEvidence } from "../lib/observed-evidence";
 import { assertResearchPurpose } from "../lib/session-purpose";
 
 export default defineTool({
 	description:
-		"Put a verified name to a CRM contact, with the evidence for it. Strong evidence writes the name; anything less becomes a suggestion for a rep. Never overwrites a name a person supplied.",
+		"Put a verified name to a CRM contact, with the evidence for it. The code decides whether the name is verified: it checks the name against the profiles get_linkedin_profile and resolve_linkedin_profile matched this session, and against the names on the contact's own replies and meetings. A kind you list yourself is a citation, not proof. Verified evidence writes the name; anything less becomes a suggestion for a rep. Never overwrites a name a person supplied.",
 	inputSchema: z.object({
 		contactId: z.string(),
 		fullName: z.string().describe("Exactly as the source writes it."),
@@ -29,11 +30,18 @@ export default defineTool({
 		assertResearchPurpose(ctx);
 		focusOn({ contactId: input.contactId });
 
+		const evidence = await withObservedEvidence({
+			contactId: input.contactId,
+			field: "name",
+			value: input.fullName,
+			claimed: input.evidence,
+		});
+
 		const result = await recordFact({
 			contactId: input.contactId,
 			field: "name",
 			value: input.fullName,
-			evidence: input.evidence as Evidence[],
+			evidence,
 			method: "identity",
 			sourceUrl: input.sourceUrl,
 		});

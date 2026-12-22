@@ -13,6 +13,13 @@ between a fact landing on a record and a rep being asked a question.
 **Primary — these can carry a fact on their own.** All of them are a source
 identifying *this person*, not merely being consistent with them.
 
+**The code attaches primary evidence, not you.** `record_fact` and
+`identify_contact` check your value against what the code itself saw: the
+profiles `get_linkedin_profile` and `resolve_linkedin_profile` matched in this
+session, the contact's own emails, and the meetings they accepted. A primary
+kind you list that the code cannot confirm stays a citation. It never makes a
+fact VERIFIED. Cite it anyway when you saw it; do not expect it to decide.
+
 | Kind | Use it when |
 | --- | --- |
 | `profile.email-match` | The profile itself shows the address we hold. Decisive. |
@@ -52,7 +59,7 @@ arithmetic this system exists to avoid.
 
 ## What happens next, so you can stop guessing about it
 
-- Primary source and a high score → **written to the record.**
+- A primary source the code confirmed and a high score → **written to the record.**
 - Otherwise → **stored as a suggestion** under the empty field, for a rep.
 - Weak → kept but never shown.
 - Nothing → not stored.

@@ -8,8 +8,6 @@ export const savedViewListInput = z.object({
 	entity: savedViewEntity,
 });
 
-export type SavedViewListInput = z.infer<typeof savedViewListInput>;
-
 export const savedViewCreateInput = z.object({
 	entity: savedViewEntity,
 	name: z.string().trim().min(1, "A view needs a name.").max(120),

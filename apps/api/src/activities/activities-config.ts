@@ -1,4 +1,5 @@
 export const ACTIVITIES = {
+	defaultTimeZone: "UTC",
 	followUps: {
 		maxDays: 31,
 		defaultLimit: 25,

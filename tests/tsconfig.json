@@ -1,0 +1,15 @@
+{
+	"extends": "../apps/agent/tsconfig.json",
+	"compilerOptions": {
+		"types": ["node", "bun"],
+		"typeRoots": [
+			"../apps/app/node_modules/@types",
+			"../apps/agent/node_modules/@types",
+			"../node_modules/@types"
+		],
+		"experimentalDecorators": true,
+		"emitDecoratorMetadata": true
+	},
+	"include": ["*.spec.ts"],
+	"exclude": ["../node_modules"]
+}

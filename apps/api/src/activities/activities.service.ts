@@ -11,6 +11,7 @@ import { ActivityStampService } from "../crm/activity-stamp.service";
 import { blankToNull } from "../crm/values";
 import { InjectDatabase } from "../database/database.constants";
 import { readSnapshot } from "../database/read-snapshot";
+import { resolveTimeZone } from "../settings/time-zone";
 import type {
 	ActivityCreateInput,
 	ActivityEntry,
@@ -25,7 +26,12 @@ import type {
 	TimelineResult,
 } from "./activities.contracts";
 import { followUpsCursor } from "./activities.contracts";
-import { addLocalDays, localDateAt, localDayStart } from "./local-day";
+import {
+	addLocalDays,
+	localDateAt,
+	localDayStart,
+	localTodayStart,
+} from "./local-day";
 
 const AUTHOR_SELECT = {
 	id: true,
@@ -103,10 +109,12 @@ export class ActivitiesService {
 
 		const hasMore = rows.length > input.limit;
 		const entries = hasMore ? rows.slice(0, input.limit) : rows;
+		const timeZone = await resolveTimeZone(this.db);
 
 		return {
 			entries: entries.map(serializeEntry),
 			nextCursor: hasMore ? (entries[entries.length - 1]?.id ?? null) : null,
+			todayStart: localTodayStart(new Date(), timeZone).toISOString(),
 		};
 	}
 
@@ -199,15 +207,18 @@ export class ActivitiesService {
 		input: MyTasksInput,
 		actingUserId: string,
 	): Promise<ActivityEntry[]> {
-		const now = new Date();
+		const todayStart = localTodayStart(
+			new Date(),
+			await resolveTimeZone(this.db),
+		);
 		const where: Prisma.ActivityWhereInput = {
 			type: ActivityType.TASK,
 			completedAt: null,
 			createdById: actingUserId,
 		};
 
-		if (input.window === "overdue") where.dueAt = { lt: now };
-		if (input.window === "upcoming") where.dueAt = { gte: now };
+		if (input.window === "overdue") where.dueAt = { lt: todayStart };
+		if (input.window === "upcoming") where.dueAt = { gte: todayStart };
 
 		const tasks = await this.db.activity.findMany({
 			where,
@@ -269,8 +280,8 @@ export class ActivitiesService {
 			],
 		};
 		const categories = {
-			overdue: { dueAt: { lt: asOf } },
-			due_today: { dueAt: { gte: asOf, lt: tomorrowStart } },
+			overdue: { dueAt: { lt: todayStart } },
+			due_today: { dueAt: { gte: todayStart, lt: tomorrowStart } },
 			next_days: { dueAt: { gte: tomorrowStart, lt: windowEnd } },
 			later: { dueAt: { gte: windowEnd } },
 			undated: { dueAt: null },
@@ -322,7 +333,7 @@ export class ActivitiesService {
 				items: page.map((row) => ({
 					category: followUpCategoryOf(
 						row.dueAt,
-						asOf,
+						todayStart,
 						tomorrowStart,
 						windowEnd,
 					),
@@ -471,12 +482,12 @@ function afterFollowUpsCursor(
 
 function followUpCategoryOf(
 	dueAt: Date | null,
-	asOf: Date,
+	todayStart: Date,
 	tomorrowStart: Date,
 	windowEnd: Date,
 ): FollowUpCategory {
 	if (dueAt === null) return "undated";
-	if (dueAt < asOf) return "overdue";
+	if (dueAt < todayStart) return "overdue";
 	if (dueAt < tomorrowStart) return "due_today";
 	if (dueAt < windowEnd) return "next_days";
 	return "later";

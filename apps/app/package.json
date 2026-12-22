@@ -8,7 +8,7 @@
 		"start": "next start",
 		"typegen": "next typegen",
 		"check-types": "tsc --noEmit",
-		"test": "bun test",
+		"test": "bun test --isolate",
 		"lint": "biome check ."
 	},
 	"dependencies": {

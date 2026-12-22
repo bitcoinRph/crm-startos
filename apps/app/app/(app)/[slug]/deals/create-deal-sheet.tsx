@@ -36,6 +36,7 @@ import { parseAsBoolean, useQueryState } from "nuqs";
 import { type ComponentProps, Suspense, useId, useState } from "react";
 import { toast } from "sonner";
 import { CompanyPicker } from "@/components/crm/company-picker";
+import { OwnerOptions } from "@/components/crm/owner-options";
 import { useOpenRecord } from "@/components/crm/record-sheet/record-stack";
 import { dealStageLabel, OPEN_STAGES } from "@/lib/deal-stage";
 import { SEARCH_PARAM } from "@/lib/search-param-keys";
@@ -82,7 +83,6 @@ function CreateDealForm({ companyId }: { companyId?: string }) {
 	const amountId = useId();
 	const closeDateId = useId();
 
-	const users = useQuery(trpc.users.list.queryOptions());
 	const me = useQuery(trpc.users.me.queryOptions());
 	const currencies = useQuery(trpc.currency.settings.queryOptions());
 
@@ -170,11 +170,7 @@ function CreateDealForm({ companyId }: { companyId?: string }) {
 									<SelectValue placeholder="Choose an owner" />
 								</SelectTrigger>
 								<SelectContent>
-									{(users.data ?? []).map((user) => (
-										<SelectItem key={user.id} value={user.id}>
-											{user.name}
-										</SelectItem>
-									))}
+									<OwnerOptions />
 								</SelectContent>
 							</Select>
 						</Field>

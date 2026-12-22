@@ -2,9 +2,16 @@ import { ActivityType, type Db, DealStage } from "@crm/db";
 import { OPEN_DEAL_STAGES } from "@crm/db/deal-stage";
 import { activityMeta } from "@crm/validation/activity-meta";
 import { Injectable } from "@nestjs/common";
+import {
+	localMonthDate,
+	localMonthKey,
+	localMonthStart,
+	localTodayStart,
+} from "../activities/local-day";
 import { toCents } from "../crm/values";
 import { ConversionService } from "../currency/conversion.service";
 import { InjectDatabase } from "../database/database.constants";
+import { resolveTimeZone } from "../settings/time-zone";
 import { archivedFilter } from "../trpc/list-input";
 import type { DashboardSummaryInput } from "./dashboard.contracts";
 import { DASHBOARD } from "./dashboard-config";
@@ -22,15 +29,10 @@ const RATE_WINDOW_DAYS = 90;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const MONTH_LABEL = new Intl.DateTimeFormat("en-US", { month: "short" });
-
-function monthStart(from: Date, offset: number): Date {
-	return new Date(from.getFullYear(), from.getMonth() + offset, 1);
-}
-
-function monthKey(date: Date): number {
-	return date.getFullYear() * 12 + date.getMonth();
-}
+const MONTH_LABEL = new Intl.DateTimeFormat("en-US", {
+	month: "short",
+	timeZone: "UTC",
+});
 
 @Injectable()
 export class DashboardService {
@@ -45,10 +47,14 @@ export class DashboardService {
 		const owned = mine ? { ...active, ownerId: actingUserId } : active;
 
 		const now = new Date();
-		const startOfMonth = monthStart(now, 0);
-		const startOfNextMonth = monthStart(now, 1);
-		const startOfPrevMonth = monthStart(now, -1);
-		const trendStart = monthStart(now, -(TREND_MONTHS - 1));
+		const timeZone = await resolveTimeZone(this.db, input.timeZone);
+		const startOfMonth = localMonthStart(now, 0, timeZone);
+		const startOfNextMonth = localMonthStart(now, 1, timeZone);
+		const startOfPrevMonth = localMonthStart(now, -1, timeZone);
+		const trendStart = localMonthStart(now, -(TREND_MONTHS - 1), timeZone);
+		const closeMonthStart = localMonthDate(now, 0, timeZone);
+		const closeNextMonthStart = localMonthDate(now, 1, timeZone);
+		const todayStart = localTodayStart(now, timeZone);
 		const rateStart = new Date(now.getTime() - RATE_WINDOW_DAYS * DAY_MS);
 
 		const base = await this.conversion.reportingCurrency();
@@ -99,7 +105,10 @@ export class DashboardService {
 						{
 							...owned,
 							stage: { in: [...OPEN_DEAL_STAGES] },
-							expectedCloseDate: { gte: startOfMonth, lt: startOfNextMonth },
+							expectedCloseDate: {
+								gte: closeMonthStart,
+								lt: closeNextMonthStart,
+							},
 						},
 						counted,
 					],
@@ -114,7 +123,10 @@ export class DashboardService {
 						{
 							...owned,
 							stage: { in: [...OPEN_DEAL_STAGES] },
-							expectedCloseDate: { gte: startOfMonth, lt: startOfNextMonth },
+							expectedCloseDate: {
+								gte: closeMonthStart,
+								lt: closeNextMonthStart,
+							},
 						},
 						counted,
 					],
@@ -154,7 +166,7 @@ export class DashboardService {
 				where: {
 					type: ActivityType.TASK,
 					completedAt: null,
-					dueAt: { lt: now },
+					dueAt: { lt: todayStart },
 					createdById: actingUserId,
 				},
 				orderBy: [{ dueAt: "asc" }],
@@ -215,9 +227,11 @@ export class DashboardService {
 			return total + weigh(stage, toCents(row?._sum.baseAmount ?? null) ?? 0);
 		}, 0);
 
-		const firstBucket = monthKey(trendStart);
+		const firstBucket = localMonthKey(trendStart, timeZone);
 		const trend = Array.from({ length: TREND_MONTHS }, (_, index) => ({
-			month: MONTH_LABEL.format(monthStart(trendStart, index)),
+			month: MONTH_LABEL.format(
+				localMonthDate(now, index - (TREND_MONTHS - 1), timeZone),
+			),
 			won: 0,
 			created: 0,
 		}));
@@ -235,7 +249,8 @@ export class DashboardService {
 				deal.baseCurrency === base ? toCents(deal.baseAmount) : null;
 			const cents = valued ?? 0;
 
-			const created = trend[monthKey(deal.createdAt) - firstBucket];
+			const created =
+				trend[localMonthKey(deal.createdAt, timeZone) - firstBucket];
 			if (created) created.created += cents;
 
 			const { closedAt, stage } = deal;
@@ -243,7 +258,7 @@ export class DashboardService {
 			const won = stage === DealStage.CLOSED_WON;
 
 			if (won) {
-				const closed = trend[monthKey(closedAt) - firstBucket];
+				const closed = trend[localMonthKey(closedAt, timeZone) - firstBucket];
 				if (closed) closed.won += cents;
 
 				if (closedAt >= startOfMonth && closedAt < startOfNextMonth) {

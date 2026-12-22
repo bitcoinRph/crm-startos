@@ -4,7 +4,10 @@ import { CSV } from "./csv-config";
 
 const csvEntity = z.enum(CSV_ENTITIES);
 
-export const csvExportInput = z.object({ entity: csvEntity });
+export const csvExportInput = z.object({
+	entity: csvEntity,
+	limit: z.number().int().min(1).max(CSV.export.agent.maxRows).optional(),
+});
 
 export const csvExportOutput = z.object({
 	entity: csvEntity,

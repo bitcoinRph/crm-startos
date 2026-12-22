@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useTRPC } from "@/lib/trpc/client";
+import { preloadSheet } from "./record-sheet-chunks";
 import type { RecordRef } from "./record-stack";
 
 export function usePrefetchRecord() {
@@ -11,6 +12,7 @@ export function usePrefetchRecord() {
 
 	return useCallback(
 		({ kind, id }: RecordRef) => {
+			preloadSheet(kind);
 			switch (kind) {
 				case "company":
 					void queryClient.prefetchQuery(

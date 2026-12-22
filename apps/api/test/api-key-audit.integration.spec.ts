@@ -161,7 +161,11 @@ describe("API key call audit", () => {
 		);
 		await middleware.use(refused.opts);
 		const found = await settled(2);
-		expect(found.map((row) => [row.procedure, row.outcome])).toEqual([
+		expect(
+			found
+				.toSorted((a, b) => a.procedure.localeCompare(b.procedure))
+				.map((row) => [row.procedure, row.outcome]),
+		).toEqual([
 			["sales.pendingRequests", "allowed"],
 			["sales.storeProposal", "denied"],
 		]);

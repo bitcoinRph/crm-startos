@@ -3,6 +3,7 @@ import {
 	MIN_ARCHIVE_RETENTION_DAYS,
 } from "@crm/db/settings";
 import { z } from "zod";
+import { timeZoneInput } from "../activities/activities.contracts";
 
 export const catalogModelOutput = z.object({
 	id: z.string(),
@@ -11,8 +12,6 @@ export const catalogModelOutput = z.object({
 	contextWindowTokens: z.number(),
 	pricing: z.object({ input: z.number(), output: z.number() }).nullable(),
 });
-
-export type CatalogModel = z.infer<typeof catalogModelOutput>;
 
 export const agentModelOutput = z.object({
 	selectedId: z.string().nullable(),
@@ -44,11 +43,21 @@ export const archiveRetentionOutput = z.object({
 
 export type ArchiveRetentionSettings = z.infer<typeof archiveRetentionOutput>;
 
+export const workspaceTimeZoneOutput = z.object({
+	timeZone: z.string().nullable(),
+	effective: z.string(),
+	canManage: z.boolean(),
+});
+
+export type WorkspaceTimeZoneSettings = z.infer<typeof workspaceTimeZoneOutput>;
+
+export const setWorkspaceTimeZoneInput = z.object({
+	timeZone: timeZoneInput,
+});
+
 export const setAgentModelInput = z.object({
 	modelId: z.string().trim().min(1).max(200).nullable(),
 });
-
-export type SetAgentModelInput = z.infer<typeof setAgentModelInput>;
 
 export const setResearchKeyInput = z.object({
 	apiKey: z
@@ -61,8 +70,6 @@ export const setResearchKeyInput = z.object({
 			"An API key has no spaces in it. Paste the whole key on its own.",
 		),
 });
-
-export type SetResearchKeyInput = z.infer<typeof setResearchKeyInput>;
 
 export const setArchiveRetentionDaysInput = z.object({
 	days: z
@@ -77,7 +84,3 @@ export const setArchiveRetentionDaysInput = z.object({
 			`Retention cannot be longer than ${MAX_ARCHIVE_RETENTION_DAYS} days.`,
 		),
 });
-
-export type SetArchiveRetentionDaysInput = z.infer<
-	typeof setArchiveRetentionDaysInput
->;

@@ -2,10 +2,12 @@ import { EnrichmentStatus } from "@crm/db";
 import { fieldBackfillPayload } from "@crm/validation/field-backfill";
 import { APP_AUTH, type AppAuth } from "./app-auth";
 import { brandOutcome, runBrand } from "./brand";
+import { codexBindingFor } from "./codex/selection";
 import { queueEventAgentRuns } from "./custom-agent-dispatch";
 import { settledWithin } from "./deadline";
 import { DISPATCH } from "./dispatch-config";
 import { markRunning, settle } from "./enrichment";
+import { modeFromEnvironment } from "./inference/mode";
 import { collapsing, runLimited } from "./pool";
 import { runPortrait } from "./portrait";
 import { runSlackChannelJoin } from "./slack-join-task";
@@ -17,6 +19,7 @@ import {
 	DIRECT_KINDS,
 	type LeasedTask,
 	noteSession,
+	releaseForRetry,
 } from "./tasks";
 
 export const VISIBLE_BATCH = DISPATCH.visible.batch;
@@ -144,6 +147,12 @@ export async function runResearchLane(
 	);
 	if (tasks.length === 0) return 0;
 
+	if (
+		modeFromEnvironment(process.env.CRM_INFERENCE_MODE) !== "LEGACY_GATEWAY"
+	) {
+		return runRequestedResearch(tasks, start, signal);
+	}
+
 	let started = 0;
 
 	await Promise.all(
@@ -157,6 +166,51 @@ export async function runResearchLane(
 	return started;
 }
 
+async function runRequestedResearch(
+	tasks: LeasedTask[],
+	start: (task: LeasedTask) => Promise<{ id: string }>,
+	signal?: AbortSignal,
+): Promise<number> {
+	let started = 0;
+
+	await Promise.all(
+		tasks.map(async (task) => {
+			if (signal?.aborted) return;
+			const { noModel } = DISPATCH.research;
+			if (!task.requestedById) {
+				await closeWithoutModel(task, noModel.automatic);
+				return;
+			}
+			const binding = await codexBindingFor(task.requestedById).catch(
+				() => null,
+			);
+			if (!binding) {
+				await closeWithoutModel(task, noModel.noCodex);
+				return;
+			}
+			started += 1;
+			await beginResearch(task, start);
+		}),
+	);
+
+	return started;
+}
+
+async function closeWithoutModel(
+	task: LeasedTask,
+	reason: string,
+): Promise<void> {
+	try {
+		await markRunning(task);
+		await settle(task, EnrichmentStatus.SKIPPED, reason);
+		await completeTask(task.id, reason);
+	} catch (error) {
+		console.error(
+			`[agent] Task ${task.id} was not closed without a model: ${reasonOf(error)}`,
+		);
+	}
+}
+
 type StartOutcome =
 	| { accepted: true; sessionId: string }
 	| { accepted: false; reason: string };
@@ -168,9 +222,7 @@ async function beginResearch(
 	try {
 		await markRunning(task);
 	} catch (error) {
-		await settle(task, EnrichmentStatus.FAILED, reasonOf(error)).catch(
-			() => {},
-		);
+		await failStart(task, reasonOf(error));
 		return;
 	}
 
@@ -203,7 +255,16 @@ async function reconcileStart(
 		return;
 	}
 
-	await settle(task, EnrichmentStatus.FAILED, outcome.reason).catch(() => {});
+	await failStart(task, outcome.reason);
+}
+
+async function failStart(task: LeasedTask, reason: string): Promise<void> {
+	await settle(task, EnrichmentStatus.FAILED, reason).catch(() => {});
+	await releaseForRetry(task.id, task.attempts).catch((error) => {
+		console.error(
+			`[agent] Task ${task.id} failed and was not released for retry: ${reasonOf(error)}`,
+		);
+	});
 }
 
 export async function linkSession(
@@ -243,6 +304,7 @@ export function taskAuth(task: LeasedTask, base: AppAuth = APP_AUTH): AppAuth {
 	if (task.contactId) records.contactId = task.contactId;
 	if (task.companyId) records.companyId = task.companyId;
 	if (task.dealId) records.dealId = task.dealId;
+	if (task.requestedById) records.requestedBy = task.requestedById;
 
 	if (task.kind === "field-backfill") {
 		const parsed = fieldBackfillPayload.safeParse(task.payload);
@@ -255,6 +317,7 @@ export function taskAuth(task: LeasedTask, base: AppAuth = APP_AUTH): AppAuth {
 			taskKind: task.kind,
 			reason: task.reason,
 			budget: String(task.budget),
+			attempt: String(task.attempts),
 			...records,
 		},
 	};
@@ -411,7 +474,7 @@ function work(
 		case "meeting-prep":
 			return "There is a meeting with this person soon. Make sure whoever is taking it opens the record knowing who they are dealing with.";
 		case "company-profile":
-			return "This company's brand, industry, location and links are filled in separately and may already be there. Read the account, fill anything still missing, and write a brief if there is something worth saying.";
+			return "Automatic brand lookup runs separately. Do not write a research brief or call research_company. Company research requires the signed-in owner's explicit request and Codex subscription. End this background task without a brief.";
 		case "workspace-profile":
 			return "Write the profile of the company you work for, so that every other session knows who we are. Read our own site and keep it short.";
 		case "field-backfill": {

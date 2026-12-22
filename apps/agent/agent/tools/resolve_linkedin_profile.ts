@@ -9,6 +9,7 @@ import {
 import { CONTEXT } from "../lib/context-config";
 import { spend } from "../lib/focus";
 import { verdictFor } from "../lib/identity";
+import { observeProfile } from "../lib/observed-evidence";
 import { personByClues } from "../lib/people";
 
 export default defineTool({
@@ -58,11 +59,18 @@ export default defineTool({
 			};
 		}
 
+		const verdict =
+			(await observeProfile({
+				email,
+				person,
+				sourceUrl: person.profileUrl,
+			})) ?? verdictFor(person, { email, companyName, companyDomain });
+
 		return {
 			found: true as const,
 			profile: person,
 			sourceUrl: person.profileUrl,
-			verdict: verdictFor(person, { email, companyName, companyDomain }),
+			verdict,
 			note: "One candidate, not proof. Read the verdict before you write anything.",
 		};
 	},

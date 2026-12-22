@@ -3,10 +3,13 @@ import "@crm/env/load";
 import { db } from "@crm/db";
 import { mirrorEnabled } from "@crm/db/blob";
 import { readContextDevKey } from "@crm/db/settings";
+import { brandProviderFrom, SITE_READER_UNAVAILABLE } from "./brand-config";
 
 export const CONTEXT_DEV = "CONTEXT_DEV";
 
 export const CONTEXT_DEV_PEOPLE = "CONTEXT_DEV_PEOPLE";
+
+export const SITE_BRAND = "SITE_BRAND";
 
 export const CONTEXT_DEV_SOURCE = "Context.dev key (Settings → General)";
 
@@ -16,6 +19,7 @@ export type Capability = {
 	readonly gives: string;
 	readonly enabled: boolean;
 	readonly from: string;
+	readonly reason?: string;
 };
 
 export async function contextDevKey(): Promise<string | null> {
@@ -39,6 +43,7 @@ export async function capabilities(): Promise<readonly Capability[]> {
 export function capabilitiesFrom(
 	contextDev: string | null,
 ): readonly Capability[] {
+	const selection = brandProviderFrom(process.env.CRM_BRAND_PROVIDER);
 	const fromEnv = (id: string) => ({
 		id,
 		from: id,
@@ -57,8 +62,21 @@ export function capabilitiesFrom(
 			from: "Settings → General",
 			label: "Company brand data",
 			gives: "a company's logo, industry, location and socials from its domain",
-			enabled: contextDev !== null,
+			enabled: selection.provider === "CONTEXT_DEV" && contextDev !== null,
+			...(selection.provider === null && { reason: selection.reason }),
 		},
+		...(selection.provider === "SITE"
+			? [
+					{
+						id: SITE_BRAND,
+						from: "CRM_BRAND_PROVIDER",
+						label: "Company site reader",
+						gives: "company brand data from its own site",
+						enabled: false,
+						reason: SITE_READER_UNAVAILABLE,
+					},
+				]
+			: []),
 		{
 			id: CONTEXT_DEV_PEOPLE,
 			from: "Settings → General",
@@ -101,9 +119,13 @@ export function unavailable(env: string): UnavailableCapability {
 }
 
 export async function logCapabilities(): Promise<void> {
+	const selection = brandProviderFrom(process.env.CRM_BRAND_PROVIDER);
+	if (selection.provider === null) {
+		console.error(`[agent] ${selection.reason}`);
+	}
 	for (const capability of await capabilities()) {
 		console.error(
-			`[agent] ${capability.enabled ? "on " : "off"}  ${capability.label} (${capability.from})`,
+			`[agent] ${capability.enabled ? "on " : "off"}  ${capability.label} (${capability.from})${capability.reason ? ` — ${capability.reason}` : ""}`,
 		);
 	}
 }
@@ -126,6 +148,11 @@ export function markdownFor(all: readonly Capability[]): string {
 			"often enough to settle who somebody is. Record what it shows, and",
 			"leave the rest empty.",
 		);
+		for (const capability of off) {
+			if (capability.reason) {
+				lines.push("", `- ${capability.label} — ${capability.reason}`);
+			}
+		}
 		return lines.join("\n");
 	}
 
@@ -137,7 +164,9 @@ export function markdownFor(all: readonly Capability[]): string {
 	if (off.length > 0) {
 		lines.push("", "Not configured here, so do not plan around them:");
 		for (const capability of off) {
-			lines.push(`- ${capability.label}`);
+			lines.push(
+				`- ${capability.label}${capability.reason ? ` — ${capability.reason}` : ""}`,
+			);
 		}
 		lines.push(
 			"",

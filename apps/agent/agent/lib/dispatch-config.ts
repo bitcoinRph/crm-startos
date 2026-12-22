@@ -10,7 +10,13 @@ export const DISPATCH = {
 	research: {
 		batch: 12,
 		leaseMs: 30 * MINUTE_MS,
+		retry: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS] },
 		link: { attempts: 3, retryMs: 250 },
+		noModel: {
+			automatic:
+				"Automatic research is off on this server. Ask for research on the record to run it on your Codex connection.",
+			noCodex: "Connect Codex in Settings to run research on request.",
+		},
 	},
 
 	builder: {

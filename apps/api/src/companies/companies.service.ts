@@ -26,6 +26,7 @@ import { blankToNull, toCents } from "../crm/values";
 import { ConversionService } from "../currency/conversion.service";
 import { InjectDatabase } from "../database/database.constants";
 import { FieldsService } from "../fields/fields.service";
+import { everyTerm, foldTerms, type SearchTerm } from "../search/search-terms";
 import {
 	activityFacetCounts,
 	activityFilter,
@@ -33,6 +34,7 @@ import {
 	countsByKey,
 	FACET_UNASSIGNED,
 	type ListResult,
+	NO_FACETS,
 	type OrderByColumns,
 	ownerFilter,
 	paginate,
@@ -82,8 +84,11 @@ export class CompaniesService {
 	) {}
 
 	async list(input: CompanyListInput): Promise<ListResult<CompanyRow>> {
-		const filterableFields = await this.fields.filterableFieldsFor("COMPANY");
-		const where = this.buildWhere(input, filterableFields);
+		const [filterableFields, terms] = await Promise.all([
+			this.fields.filterableFieldsFor("COMPANY"),
+			foldTerms(this.db, input.q),
+		]);
+		const where = this.buildWhere(input, terms, filterableFields);
 		const { skip, take } = paginate(input);
 
 		const [rows, total, facetCounts] = await Promise.all([
@@ -119,7 +124,9 @@ export class CompaniesService {
 				},
 			}),
 			this.db.company.count({ where }),
-			this.facetCounts(input, filterableFields),
+			input.facets === false
+				? NO_FACETS
+				: this.facetCounts(input, terms, filterableFields),
 		]);
 
 		const ids = rows.map((row) => row.id);
@@ -264,7 +271,7 @@ export class CompaniesService {
 
 	async options(q: string) {
 		return this.db.company.findMany({
-			where: this.searchFilter(q),
+			where: this.searchFilter(await foldTerms(this.db, q)),
 			select: { id: true, name: true, domain: true, iconUrl: true },
 			orderBy: { name: "asc" },
 			take: 100,
@@ -277,19 +284,10 @@ export class CompaniesService {
 	) {
 		const domain = normalizeDomain(input.domain);
 
-		if (domain) {
-			const existing = await this.db.company.findFirst({
-				where: { domain, archivedAt: null },
-				select: { id: true, name: true },
-			});
-			if (existing) {
-				throw new ConflictException(
-					`${existing.name} already uses the domain ${domain}.`,
-				);
-			}
-		}
+		const duplicate = await this.domainConflict(domain);
+		if (duplicate) throw duplicate;
 
-		const company = await this.agent.withCrmEvents(async (tx, emit) => {
+		const write = this.agent.withCrmEvents(async (tx, emit) => {
 			const created = await tx.company.create({
 				data: {
 					name: input.name.trim(),
@@ -308,6 +306,9 @@ export class CompaniesService {
 			});
 			return created;
 		});
+		const company = await write.catch((error: Error) =>
+			this.createConflict(error, domain),
+		);
 
 		this.logger.log({
 			message: "Company created",
@@ -580,7 +581,7 @@ export class CompaniesService {
 		return { id, queued };
 	}
 
-	async research(id: string, actingUserId: string) {
+	async research(id: string, actingUserId: string, signal?: AbortSignal) {
 		const company = await this.db.company.findUnique({
 			where: { id },
 			select: { id: true, domain: true },
@@ -596,12 +597,13 @@ export class CompaniesService {
 			);
 		}
 
-		const queued = await this.agent.companyRequested(
+		const result = await this.agent.companyResearchRequested(
 			id,
-			`Briefing requested by a rep (${actingUserId})`,
+			actingUserId,
+			signal,
 		);
-
-		return { ok: true as const, queued };
+		if (!result.written) throw new BadRequestException(result.reason);
+		return { ok: true as const, queued: true };
 	}
 
 	async setPrimaryContact(companyId: string, contactId: string | null) {
@@ -631,24 +633,20 @@ export class CompaniesService {
 		}
 	}
 
-	private searchFilter(q: string): Prisma.CompanyWhereInput {
-		const term = q.trim();
-		if (!term) return {};
-
-		return {
-			OR: [
-				{ name: { contains: term, mode: "insensitive" } },
-				{ domain: { contains: term, mode: "insensitive" } },
-			],
-		};
+	private searchFilter(terms: SearchTerm[]): Prisma.CompanyWhereInput {
+		return everyTerm<Prisma.CompanyWhereInput>(terms, (search) => [
+			{ searchName: { contains: search.folded } },
+			{ domain: { contains: search.literal, mode: "insensitive" } },
+		]);
 	}
 
 	private buildWhere(
 		input: CompanyListInput,
+		terms: SearchTerm[],
 		filterableFields: FieldDefinitionWithOptions[],
 	): Prisma.CompanyWhereInput {
 		const and: Prisma.CompanyWhereInput[] = [
-			this.searchFilter(input.q),
+			this.searchFilter(terms),
 			archivedFilter(input.archived),
 			...this.fields.fieldFilters(filterableFields, input.fields),
 		];
@@ -675,10 +673,11 @@ export class CompaniesService {
 
 	private async facetCounts(
 		input: CompanyListInput,
+		terms: SearchTerm[],
 		filterableFields: FieldDefinitionWithOptions[],
 	) {
 		const where = {
-			AND: [this.searchFilter(input.q), archivedFilter(input.archived)],
+			AND: [this.searchFilter(terms), archivedFilter(input.archived)],
 		};
 
 		const [owners, industries, enrichment, sources, activity, fieldFacets] =
@@ -722,6 +721,34 @@ export class CompaniesService {
 				]),
 			),
 		};
+	}
+
+	private async domainConflict(
+		domain: string | null,
+	): Promise<ConflictException | null> {
+		if (!domain) return null;
+		const existing = await this.db.company.findFirst({
+			where: { domain, archivedAt: null },
+			select: { id: true, name: true },
+		});
+		return existing
+			? new ConflictException(
+					`${existing.name} already uses the domain ${domain}.`,
+				)
+			: null;
+	}
+
+	private async createConflict(
+		cause: Error,
+		domain: string | null,
+	): Promise<never> {
+		const duplicate =
+			cause instanceof PrismaNamespace.PrismaClientKnownRequestError &&
+			cause.code === "P2002"
+				? await this.domainConflict(domain)
+				: null;
+		if (duplicate) throw duplicate;
+		return this.translate(cause, domain ?? "");
 	}
 
 	private translate(cause: unknown, id: string): never {
