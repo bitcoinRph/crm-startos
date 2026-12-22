@@ -78,9 +78,13 @@ function setup({
 	return calls;
 }
 
-function request(pathname: string, cookies: string[] = []) {
+function request(
+	pathname: string,
+	cookies: string[] = [],
+	extra: Record<string, string> = {},
+) {
 	return new NextRequest(new URL(pathname, "http://localhost:3000"), {
-		headers: cookies.length ? { cookie: cookies.join("; ") } : {},
+		headers: cookies.length ? { cookie: cookies.join("; "), ...extra } : extra,
 	});
 }
 
@@ -217,6 +221,35 @@ describe("proxy", () => {
 		await proxy(request(`/${SLUG}/companies`, [SESSION_COOKIE]));
 
 		expect(calls).toEqual({ workspace: 2, research: 0 });
+	});
+
+	it("does not ask the API for a router prefetch", async () => {
+		const calls = setup({ onboarded: false });
+
+		for (const header of [
+			"next-router-prefetch",
+			"next-router-segment-prefetch",
+		]) {
+			const response = await proxy(
+				request(`/${SLUG}/companies`, [SESSION_COOKIE], { [header]: "1" }),
+			);
+
+			expect(redirectedTo(response)).toBeNull();
+		}
+
+		expect(calls).toEqual({ workspace: 0, research: 0 });
+
+		await proxy(request(`/${SLUG}/companies`, [SESSION_COOKIE]));
+
+		expect(calls).toEqual({ workspace: 1, research: 0 });
+	});
+
+	it("still sends a stranger's prefetch to sign in", async () => {
+		const response = await proxy(
+			request(`/${SLUG}/companies`, [], { "next-router-prefetch": "1" }),
+		);
+
+		expect(redirectedTo(response)).toBe("/sign-in");
 	});
 
 	it("notices when the answer changes underneath it", async () => {

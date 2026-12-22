@@ -46,6 +46,12 @@ as both of them send theirs.
   conversation binds the initiator's connection at `session.started`. Every
   step checks that the current caller is the same user; another caller gets
   the deny-only model.
+- **Requested research runs on the requester's connection.** A task a person asks
+  for stores `AgentTask.requestedById`. In `LOCAL` or `DISABLED` mode the dispatcher
+  starts the session only when that user has an active connection with a chosen model.
+  The session binds that connection only when its initiator is the app runtime principal
+  (`taskRequester` in `lib/codex/selection.ts`). A `requestedBy` attribute on a user
+  principal is ignored. Automatic research stays off.
 - **Bound at the start, never switched.** A conversation started before a
   connection keeps its earlier route. A changed connection kind ends the
   conversation with `CODEX_UNAVAILABLE`.
@@ -66,8 +72,11 @@ never through its tokens:
 
 1. The agent files a sales request over MCP with profile `crm-codex` and
    revision `sales-codex-v1` (`sales_create_request`).
-2. The dispatch tick (`lib/sales-worker.ts`) leases it and runs the fixed
-   extraction on the requester's Codex connection.
+2. `SalesService.createRequest` pokes `POST /internal/crm/dispatch`. That
+   route and the dispatch tick run `drainSalesRequests` (`lib/sales-worker.ts`).
+   It leases the request and runs the fixed extraction on the requester's
+   Codex connection. Overlapping drains collapse to one active drain and one
+   trailing drain (`collapsing` in `lib/pool.ts`).
 3. The proposal waits on the Sales page for a human.
 
 Profile `crm-ollama` / `sales-qwen-v1` does the same on the Ollama service.

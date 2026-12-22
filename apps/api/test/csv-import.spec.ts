@@ -26,8 +26,10 @@ import { CSV } from "../src/csv/csv-config";
 import { CsvExportService } from "../src/csv/csv-export.service";
 import { CsvImportService } from "../src/csv/csv-import.service";
 import { ConversionService } from "../src/currency/conversion.service";
+import { DashboardService } from "../src/dashboard/dashboard.service";
 import { DealsService } from "../src/deals/deals.service";
 import { FieldsService } from "../src/fields/fields.service";
+import { RecordChangesService } from "../src/record-changes/record-changes.service";
 import { authorizeApiKeyProcedure } from "../src/trpc/api-key-access";
 import { withDiscardedCrmEvents } from "./agent-trigger.stub";
 
@@ -81,6 +83,8 @@ const contacts = new ContactsService(
 	fields,
 );
 const deals = new DealsService(db, agent, stamp, conversion, fields);
+const dashboard = new DashboardService(db, conversion);
+const changes = new RecordChangesService(db, contacts, companies, deals);
 const exporter = new CsvExportService(db, fields);
 const importer = new CsvImportService(
 	db,
@@ -616,6 +620,204 @@ describe("importing deals", () => {
 		}
 	});
 
+	it("keeps the close date of a won deal and does not count it this month", async () => {
+		const closedHeader = [...header, "closedAt"];
+		const csv = sheet(closedHeader, [
+			[
+				"Won in 2024",
+				host("dealer"),
+				"Closed won",
+				"500",
+				"USD",
+				"",
+				"",
+				"2024-03-15",
+			],
+		]);
+		const report = await run("deals", csv, false);
+
+		expect(report).toMatchObject({ create: 1, errors: [] });
+		const deal = await db.deal.findFirstOrThrow({
+			where: { companyId, name: "Won in 2024" },
+		});
+		expect(deal.stage).toBe("CLOSED_WON");
+		expect(deal.closedAt?.toISOString()).toBe("2024-03-15T00:00:00.000Z");
+		const summary = await dashboard.summary(userId, { scope: "me" });
+		expect(summary.wonThisMonth.count).toBe(0);
+	});
+
+	it("applies the close date when an update moves a deal to a closed stage", async () => {
+		const closedHeader = [...header, "closedAt"];
+		await run(
+			"deals",
+			sheet(closedHeader, [
+				["Late win", host("dealer"), "Contract sent", "", "", "", "", ""],
+			]),
+			false,
+		);
+		const report = await run(
+			"deals",
+			sheet(closedHeader, [
+				[
+					"Late win",
+					host("dealer"),
+					"Closed won",
+					"",
+					"",
+					"",
+					"",
+					"2024-06-01",
+				],
+			]),
+			false,
+		);
+
+		expect(report).toMatchObject({ create: 0, update: 1, errors: [] });
+		const deal = await db.deal.findFirstOrThrow({
+			where: { companyId, name: "Late win" },
+		});
+		expect(deal.closedAt?.toISOString()).toBe("2024-06-01T00:00:00.000Z");
+	});
+
+	it("updates the close date of a deal that stays closed, and records the change", async () => {
+		const closedHeader = [...header, "closedAt"];
+		const row = (closedAt: string) => [
+			"Closed twice",
+			host("dealer"),
+			"Closed won",
+			"",
+			"",
+			"",
+			"",
+			closedAt,
+		];
+		await run("deals", sheet(closedHeader, [row("2024-03-15")]), false);
+		const deal = await db.deal.findFirstOrThrow({
+			where: { companyId, name: "Closed twice" },
+		});
+
+		const report = await run(
+			"deals",
+			sheet(closedHeader, [row("2024-04-20")]),
+			false,
+		);
+
+		expect(report).toMatchObject({ update: 1, skip: 0, errors: [] });
+		const after = await db.deal.findUniqueOrThrow({ where: { id: deal.id } });
+		expect(after.stage).toBe("CLOSED_WON");
+		expect(after.closedAt?.toISOString()).toBe("2024-04-20T00:00:00.000Z");
+		const change = await db.recordChange.findFirstOrThrow({
+			where: { entity: "DEAL", recordId: deal.id, operation: "UPDATE" },
+			orderBy: [{ createdAt: "desc" }, { sequence: "desc" }],
+		});
+		expect(change.before).toMatchObject({
+			closedAt: "2024-03-15T00:00:00",
+		});
+		expect(change.after).toMatchObject({ closedAt: "2024-04-20T00:00:00" });
+
+		const again = await run(
+			"deals",
+			sheet(closedHeader, [row("2024-04-20")]),
+			false,
+		);
+		expect(again).toMatchObject({ update: 0, skip: 1, errors: [] });
+	});
+
+	it("undoes an imported close date and brings back the old one", async () => {
+		const closedHeader = [...header, "closedAt"];
+		const row = (closedAt: string) => [
+			"Closed and undone",
+			host("dealer"),
+			"Closed won",
+			"",
+			"",
+			"",
+			"",
+			closedAt,
+		];
+		await run("deals", sheet(closedHeader, [row("2024-03-15")]), false);
+		await run("deals", sheet(closedHeader, [row("2024-04-20")]), false);
+		const deal = await db.deal.findFirstOrThrow({
+			where: { companyId, name: "Closed and undone" },
+		});
+		const change = await db.recordChange.findFirstOrThrow({
+			where: { entity: "DEAL", recordId: deal.id, operation: "UPDATE" },
+			orderBy: [{ createdAt: "desc" }, { sequence: "desc" }],
+		});
+
+		const listed = await changes.list(
+			{ entity: "DEAL", recordId: deal.id, limit: 50 },
+			true,
+		);
+		expect(listed.find((entry) => entry.id === change.id)?.revertible).toBe(
+			true,
+		);
+		await changes.revert(change.id, userId);
+
+		const after = await db.deal.findUniqueOrThrow({ where: { id: deal.id } });
+		expect(after.stage).toBe("CLOSED_WON");
+		expect(after.closedAt?.toISOString()).toBe("2024-03-15T00:00:00.000Z");
+	});
+
+	it("ignores the close date of a deal that stays open", async () => {
+		const closedHeader = [...header, "closedAt"];
+		const row = (closedAt: string) => [
+			"Open twice",
+			host("dealer"),
+			"Contract sent",
+			"",
+			"",
+			"",
+			"",
+			closedAt,
+		];
+		await run("deals", sheet(closedHeader, [row("")]), false);
+
+		const report = await run(
+			"deals",
+			sheet(closedHeader, [row("2024-04-20")]),
+			false,
+		);
+
+		expect(report).toMatchObject({ update: 0, skip: 1, errors: [] });
+		const deal = await db.deal.findFirstOrThrow({
+			where: { companyId, name: "Open twice" },
+		});
+		expect(deal.closedAt).toBeNull();
+	});
+
+	it("reads Closed Date as the close date", async () => {
+		const csv = sheet(
+			["Deal Name", "Company Domain Name", "Deal Stage", "Closed Date"],
+			[["Aliased win", host("dealer"), "Closed won", "2023-11-02"]],
+		);
+		const report = await run("deals", csv, false);
+
+		expect(report).toMatchObject({ create: 1, errors: [], ignoredColumns: [] });
+		const deal = await db.deal.findFirstOrThrow({
+			where: { companyId, name: "Aliased win" },
+		});
+		expect(deal.closedAt?.toISOString()).toBe("2023-11-02T00:00:00.000Z");
+	});
+
+	it("rejects a malformed close date and a future one on a closed stage", async () => {
+		const closedHeader = [...header, "closedAt"];
+		const future = new Date(Date.now() + 40 * 86_400_000)
+			.toISOString()
+			.slice(0, 10);
+		const csv = sheet(closedHeader, [
+			["Bad close", host("dealer"), "Closed won", "", "", "", "", "15/03/2024"],
+			["Future close", host("dealer"), "Closed won", "", "", "", "", future],
+			["Open close", host("dealer"), "Contract sent", "", "", "", "", future],
+		]);
+		const report = await run("deals", csv, true);
+
+		expect(report.errors.map((error) => error.row)).toEqual([2, 3]);
+		expect(report.errors[0]?.message).toContain("closedAt is not a date");
+		expect(report.errors[1]?.message).toContain("closedAt");
+		expect(report.errors[1]?.message).toContain("future");
+	});
+
 	it("skips an unchanged deal, so a frozen rate is never re-struck", async () => {
 		const before = await db.deal.findFirstOrThrow({
 			where: { companyId, name: "Big one" },
@@ -833,7 +1035,7 @@ describe("a round trip", () => {
 				ownerId: userId,
 				stage: "CLOSED_LOST",
 				closedReason: "Budget",
-				closedAt: new Date(),
+				closedAt: new Date("2024-05-17T09:30:00.000Z"),
 			},
 		});
 		await db.fieldValue.create({
@@ -905,6 +1107,10 @@ describe("a round trip", () => {
 			sorted(before.contacts.objects),
 		);
 		expect(sorted(after.deals.objects)).toEqual(sorted(before.deals.objects));
+		const restored = await db.deal.findFirstOrThrow({
+			where: { name: `Lost ${prefix}` },
+		});
+		expect(restored.closedAt?.toISOString()).toBe("2024-05-17T09:30:00.000Z");
 
 		for (const row of after.companies.objects.concat(after.contacts.objects)) {
 			expect(row.source).toBe("IMPORT");

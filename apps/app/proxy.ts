@@ -5,6 +5,11 @@ import { isMarketing } from "@/lib/env";
 import { ONBOARDING_PATH, readWorkspaceGate } from "@/lib/onboarding";
 import { workspaceUrl } from "@/lib/workspace-url";
 
+const PREFETCH_HEADERS = [
+	"next-router-prefetch",
+	"next-router-segment-prefetch",
+];
+
 const LANDING_PATH = "/";
 
 const SIGN_IN_PATH = "/sign-in";
@@ -37,7 +42,7 @@ export async function proxy(request: NextRequest) {
 			: NextResponse.redirect(new URL(SIGN_IN_PATH, request.nextUrl));
 	}
 
-	if (isUngated(pathname)) return NextResponse.next();
+	if (isUngated(pathname) || isPrefetch(request)) return NextResponse.next();
 
 	const workspace = await readWorkspaceGate(request);
 
@@ -76,6 +81,10 @@ function isPublic(pathname: string): boolean {
 
 function isUngated(pathname: string): boolean {
 	return UNGATED.some((prefix) => isUnder(pathname, prefix));
+}
+
+function isPrefetch(request: NextRequest): boolean {
+	return PREFETCH_HEADERS.some((name) => request.headers.has(name));
 }
 
 function isAnonymous(pathname: string): boolean {

@@ -114,6 +114,165 @@ describe("safeFetch address pinning", () => {
 		]);
 	});
 
+	it("retries a second vetted address under throwOnError after transport failure", async () => {
+		const seen = answers({
+			"two.test": [
+				{ address: "2606:4700:4700::1111", family: 6 },
+				{ address: "93.184.216.34", family: 4 },
+			],
+		});
+		const calls = transport((call) =>
+			call.url.hostname.startsWith("[")
+				? Object.assign(new Error("unreachable"), { code: "ENETUNREACH" })
+				: new Response("ok"),
+		);
+		const result = await safeFetch("https://two.test/", { throwOnError: true });
+		expect(result?.response.status).toBe(200);
+		expect(calls.map((call) => call.url.hostname)).toEqual([
+			"[2606:4700:4700::1111]",
+			"93.184.216.34",
+		]);
+		expect(
+			calls.every((call) => call.init.tls?.serverName === "two.test"),
+		).toBe(true);
+		expect(seen).toEqual(["two.test"]);
+	});
+
+	const legacyFailures = [
+		{
+			name: "certificate Error",
+			failure: Object.assign(new Error("expired certificate"), {
+				code: "CERT_HAS_EXPIRED",
+			}),
+		},
+		{
+			name: "unknown coded Error",
+			failure: Object.assign(new Error("unknown failure"), {
+				code: "UNKNOWN_TRANSPORT_FAILURE",
+			}),
+		},
+		{ name: "string", failure: "connection failed" },
+		{ name: "plain object", failure: { code: "UNKNOWN_TRANSPORT_FAILURE" } },
+		{ name: "null", failure: null },
+		{ name: "undefined", failure: undefined },
+	].flatMap(({ name, failure }) => [
+		{ name: `${name}, default options`, failure, options: undefined },
+		{
+			name: `${name}, throwOnError=false`,
+			failure,
+			options: { throwOnError: false },
+		},
+	]);
+
+	it.each(legacyFailures)(
+		"preserves alternate-address fallback after $name",
+		async ({ failure, options }) => {
+			const seen = answers({
+				"two.test": [
+					{ address: "93.184.216.34", family: 4 },
+					{ address: "8.8.8.8", family: 4 },
+					{ address: "1.1.1.1", family: 4 },
+				],
+			});
+			const calls = transport((call) => {
+				if (call.url.hostname !== "1.1.1.1") throw failure;
+				return new Response("ok");
+			});
+			const result = await safeFetch("https://two.test/", options);
+			expect(result?.response.status).toBe(200);
+			expect(calls.map((call) => call.url.hostname)).toEqual([
+				"93.184.216.34",
+				"8.8.8.8",
+				"1.1.1.1",
+			]);
+			expect(calls.every((call) => headerOf(call, "host") === "two.test")).toBe(
+				true,
+			);
+			expect(
+				calls.every((call) => call.init.tls?.serverName === "two.test"),
+			).toBe(true);
+			expect(seen).toEqual(["two.test"]);
+		},
+	);
+
+	it.each(legacyFailures)(
+		"returns null only after exhausting addresses after $name",
+		async ({ failure, options }) => {
+			answers({
+				"two.test": [
+					{ address: "93.184.216.34", family: 4 },
+					{ address: "8.8.8.8", family: 4 },
+				],
+			});
+			const calls = transport(() => {
+				throw failure;
+			});
+			expect(await safeFetch("https://two.test/", options)).toBeNull();
+			expect(calls).toHaveLength(2);
+		},
+	);
+
+	it("does not retry certificate failures with throwOnError=true", async () => {
+		answers({
+			"two.test": [
+				{ address: "93.184.216.34", family: 4 },
+				{ address: "8.8.8.8", family: 4 },
+			],
+		});
+		const failure = Object.assign(new Error("expired certificate"), {
+			code: "CERT_HAS_EXPIRED",
+		});
+		const calls = transport((call) =>
+			call.url.hostname === "93.184.216.34" ? failure : new Response("ok"),
+		);
+		await expect(
+			safeFetch("https://two.test/", { throwOnError: true }),
+		).rejects.toBe(failure);
+		expect(calls).toHaveLength(1);
+	});
+
+	it.each([
+		{ name: "uncoded Error", failure: new Error("unknown failure") },
+		{ name: "string", failure: "connection failed" },
+		{ name: "plain object", failure: { code: "ECONNRESET" } },
+		{ name: "null", failure: null },
+		{ name: "undefined", failure: undefined },
+	])("does not retry $name with throwOnError=true", async ({ failure }) => {
+		answers({
+			"two.test": [
+				{ address: "93.184.216.34", family: 4 },
+				{ address: "8.8.8.8", family: 4 },
+			],
+		});
+		const calls = transport((call) => {
+			if (call.url.hostname === "93.184.216.34") throw failure;
+			return new Response("ok");
+		});
+		await expect(
+			safeFetch("https://two.test/", { throwOnError: true }),
+		).rejects.toBe(failure);
+		expect(calls).toHaveLength(1);
+	});
+
+	it("never retries an unrecognized typed transport failure", async () => {
+		answers({
+			"two.test": [
+				{ address: "93.184.216.34", family: 4 },
+				{ address: "8.8.8.8", family: 4 },
+			],
+		});
+		const failure = Object.assign(new Error("unclassified TLS failure"), {
+			code: "UNABLE_TO_DECRYPT_CERT_SIGNATURE",
+		});
+		const calls = transport((call) =>
+			call.url.hostname === "93.184.216.34" ? failure : new Response("ok"),
+		);
+		await expect(
+			safeFetch("https://two.test/", { throwOnError: true }),
+		).rejects.toBe(failure);
+		expect(calls).toHaveLength(1);
+	});
+
 	it("pins every redirect hop to the address it checked", async () => {
 		answers({
 			"first.test": [{ address: "93.184.216.34", family: 4 }],
@@ -165,6 +324,211 @@ describe("safeFetch address pinning", () => {
 		expect(calls[0]?.url.href).toBe("https://1.1.1.1/x");
 		expect(calls[0]?.init.tls).toBeUndefined();
 		expect(headerOf(calls[0], "host")).toBeNull();
+	});
+});
+
+describe("safeFetch opt-in target policy", () => {
+	it("never sends after caller cancellation during DNS", async () => {
+		const controller = new AbortController();
+		safeFetchTransport.lookup = async () => {
+			controller.abort();
+			return [{ address: "93.184.216.34", family: 4 }];
+		};
+		const calls = transport(() => new Response("ok"));
+		expect(
+			await safeFetch("https://company.test/", { signal: controller.signal }),
+		).toBeNull();
+		expect(calls).toHaveLength(0);
+	});
+	it.each(["target", "address"])(
+		"does not retry a rejected %s policy under throwOnError",
+		async (policy) => {
+			const seen = answers({
+				"company.test": [
+					{ address: "93.184.216.34", family: 4 },
+					{ address: "8.8.8.8", family: 4 },
+				],
+			});
+			const calls = transport(() => new Response("ok"));
+			expect(
+				await safeFetch("https://company.test/", {
+					throwOnError: true,
+					targetPolicy: policy === "target" ? () => false : undefined,
+					addressPolicy: policy === "address" ? () => false : undefined,
+				}),
+			).toBeNull();
+			expect(calls).toHaveLength(0);
+			expect(seen).toHaveLength(policy === "target" ? 0 : 1);
+		},
+	);
+
+	it.each(["target", "address"])(
+		"does not retry a thrown %s policy under throwOnError",
+		async (policy) => {
+			answers({ "company.test": [{ address: "93.184.216.34", family: 4 }] });
+			const calls = transport(() => new Response("ok"));
+			const failure = Object.assign(new Error("policy failure"), {
+				code: "ECONNRESET",
+			});
+			const reject = () => {
+				throw failure;
+			};
+			await expect(
+				safeFetch("https://company.test/", {
+					throwOnError: true,
+					targetPolicy: policy === "target" ? reject : undefined,
+					addressPolicy: policy === "address" ? reject : undefined,
+				}),
+			).rejects.toBe(failure);
+			expect(calls).toHaveLength(0);
+		},
+	);
+
+	it("throws the last transport failure after exhausting vetted addresses", async () => {
+		answers({
+			"company.test": [
+				{ address: "93.184.216.34", family: 4 },
+				{ address: "8.8.8.8", family: 4 },
+			],
+		});
+		const first = Object.assign(new Error("first address failed"), {
+			code: "ECONNREFUSED",
+		});
+		const last = Object.assign(new Error("second address failed"), {
+			code: "ECONNRESET",
+		});
+		const calls = transport((call) =>
+			call.url.hostname === "93.184.216.34" ? first : last,
+		);
+		await expect(
+			safeFetch("https://company.test/", { throwOnError: true }),
+		).rejects.toBe(last);
+		expect(calls).toHaveLength(2);
+	});
+
+	it("returns a manual redirect without contacting its destination", async () => {
+		const seen = answers({
+			"company.test": [{ address: "93.184.216.34", family: 4 }],
+		});
+		const calls = transport(
+			() =>
+				new Response(null, {
+					status: 302,
+					headers: { location: "https://other.test/" },
+				}),
+		);
+		expect(
+			(await safeFetch("https://company.test/", { redirect: "manual" }))
+				?.response.status,
+		).toBe(302);
+		expect(calls).toHaveLength(1);
+		expect(seen).toEqual(["company.test"]);
+	});
+
+	it("applies the additional address policy to every DNS answer", async () => {
+		answers({
+			"company.test": [
+				{ address: "93.184.216.34", family: 4 },
+				{ address: "192.0.2.1", family: 4 },
+			],
+		});
+		const calls = transport(() => new Response("ok"));
+		expect(
+			await safeFetch("https://company.test/", {
+				addressPolicy: (address) => address !== "192.0.2.1",
+			}),
+		).toBeNull();
+		expect(calls).toHaveLength(0);
+	});
+
+	it("preserves transport errors only for callers that request them", async () => {
+		answers({ "company.test": [{ address: "93.184.216.34", family: 4 }] });
+		const failure = new Error("certificate failed");
+		transport(() => failure);
+		await expect(
+			safeFetch("https://company.test/", { throwOnError: true }),
+		).rejects.toBe(failure);
+		expect(await safeFetch("https://company.test/")).toBeNull();
+	});
+	it("checks each redirect target before DNS or transport", async () => {
+		const seen = answers({
+			"company.test": [{ address: "93.184.216.34", family: 4 }],
+			"weibo.com": [{ address: "8.8.8.8", family: 4 }],
+		});
+		const calls = transport(
+			() =>
+				new Response(null, {
+					status: 302,
+					headers: { location: "https://weibo.com/" },
+				}),
+		);
+
+		expect(
+			await safeFetch("https://company.test/", {
+				targetPolicy: (url) => url.hostname === "company.test",
+			}),
+		).toBeNull();
+		expect(calls).toHaveLength(1);
+		expect(seen).toEqual(["company.test"]);
+	});
+});
+
+describe("safeFetch dangerous transition and reserved addresses", () => {
+	it.each([
+		"64:ff9b::a00:1",
+		"64:ff9b::7f00:1",
+		"2002:0a00:0001::1",
+		"2002:7f00:0001::1",
+		"2001:0:4136:e378:8000:63bf:3fff:fdd2",
+		"192.0.0.1",
+		"192.0.0.170",
+		"::ffff:192.0.0.1",
+		"::ffff:c000:aa",
+	])(
+		"refuses dangerous literal and DNS answer %s before transport",
+		async (address) => {
+			const seen = answers({
+				"mixed.test": [
+					{ address: "93.184.216.34", family: 4 },
+					{ address, family: address.includes(":") ? 6 : 4 },
+				],
+			});
+			const calls = transport(() => new Response("ok"));
+			const literal = address.includes(":") ? `[${address}]` : address;
+			expect(
+				await safeFetch(`https://${literal}/`, { throwOnError: true }),
+			).toBeNull();
+			expect(
+				await safeFetch("https://mixed.test/", { throwOnError: true }),
+			).toBeNull();
+			expect(calls).toHaveLength(0);
+			expect(seen).toEqual(["mixed.test"]);
+		},
+	);
+
+	it.each([
+		"::ffff:8.8.8.8",
+		"::ffff:808:808",
+		"::ffff:93.184.216.34",
+		"192.0.0.9",
+		"192.0.0.10",
+		"::ffff:192.0.0.9",
+		"::ffff:192.0.0.10",
+		"192.0.1.1",
+		"64:ff9b:0:1::1",
+		"2001:1::1",
+		"2003::1",
+	])("preserves existing public address behavior: %s", async (address) => {
+		answers({
+			"public.test": [{ address, family: address.includes(":") ? 6 : 4 }],
+		});
+		const calls = transport(() => new Response("ok"));
+		expect((await safeFetch("https://public.test/"))?.response.status).toBe(
+			200,
+		);
+		const literal = address.includes(":") ? `[${address}]` : address;
+		expect((await safeFetch(`https://${literal}/`))?.response.status).toBe(200);
+		expect(calls).toHaveLength(2);
 	});
 });
 

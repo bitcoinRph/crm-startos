@@ -193,6 +193,7 @@ export class CsvExportService {
 					amount: row.amount?.toFixed(2) ?? "",
 					currency: row.currency,
 					expectedCloseDate: dateCell(row.expectedCloseDate),
+					closedAt: dateCell(row.closedAt),
 					ownerEmail: row.owner.email,
 					createdAt: row.createdAt.toISOString(),
 				},

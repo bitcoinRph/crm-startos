@@ -1,5 +1,5 @@
 import { type Db, Prisma } from "@crm/db";
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { normalizeDomain } from "../companies/domain";
 import { normalizeEmail } from "../crm/values";
@@ -11,6 +11,7 @@ import type {
 } from "./search.contracts";
 import { customerContactRows } from "./search.contracts";
 import { SEARCH } from "./search-config";
+import { everyTerm, foldTerms, rankByMatch } from "./search-terms";
 
 export type SearchHit = {
 	kind: "company" | "contact" | "deal";
@@ -22,8 +23,6 @@ export type SearchHit = {
 	iconTone: string | null;
 	imageUrl: string | null;
 };
-
-const PER_KIND = 5;
 
 @Injectable()
 export class SearchService {
@@ -83,21 +82,32 @@ export class SearchService {
 		};
 	}
 
-	async quick(q: string): Promise<{ hits: SearchHit[] }> {
+	async quick(
+		q: string,
+		requireMinimum = false,
+	): Promise<{ hits: SearchHit[] }> {
 		const term = q.trim();
-		if (term.length < 2) return { hits: [] };
+		if (term.length < SEARCH.quick.minLength) {
+			if (requireMinimum) {
+				throw new BadRequestException(
+					`q needs at least ${SEARCH.quick.minLength} characters.`,
+				);
+			}
+			return { hits: [] };
+		}
 
-		const [companies, contacts, deals] = await Promise.all([
+		const terms = await foldTerms(this.db, term);
+		const [companyRows, contactRows, dealRows] = await Promise.all([
 			this.db.company.findMany({
 				where: {
 					archivedAt: null,
-					OR: [
-						{ name: { contains: term, mode: "insensitive" } },
-						{ domain: { contains: term, mode: "insensitive" } },
-					],
+					...everyTerm<Prisma.CompanyWhereInput>(terms, (search) => [
+						{ searchName: { contains: search.folded } },
+						{ domain: { contains: search.literal, mode: "insensitive" } },
+					]),
 				},
-				take: PER_KIND,
-				orderBy: { name: "asc" },
+				take: SEARCH.quick.candidates,
+				orderBy: [{ name: "asc" }, { id: "asc" }],
 				select: {
 					id: true,
 					name: true,
@@ -110,14 +120,13 @@ export class SearchService {
 			this.db.contact.findMany({
 				where: {
 					archivedAt: null,
-					OR: [
-						{ firstName: { contains: term, mode: "insensitive" } },
-						{ lastName: { contains: term, mode: "insensitive" } },
-						{ email: { contains: term, mode: "insensitive" } },
-					],
+					...everyTerm<Prisma.ContactWhereInput>(terms, (search) => [
+						{ searchName: { contains: search.folded } },
+						{ email: { contains: search.literal, mode: "insensitive" } },
+					]),
 				},
-				take: PER_KIND,
-				orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+				take: SEARCH.quick.candidates,
+				orderBy: [{ lastName: "asc" }, { firstName: "asc" }, { id: "asc" }],
 				select: {
 					id: true,
 					firstName: true,
@@ -130,10 +139,13 @@ export class SearchService {
 			this.db.deal.findMany({
 				where: {
 					archivedAt: null,
-					name: { contains: term, mode: "insensitive" },
+					...everyTerm<Prisma.DealWhereInput>(terms, (search) => [
+						{ searchName: { contains: search.folded } },
+						{ company: { searchName: { contains: search.folded } } },
+					]),
 				},
-				take: PER_KIND,
-				orderBy: [{ stage: "asc" }, { name: "asc" }],
+				take: SEARCH.quick.candidates,
+				orderBy: [{ stage: "asc" }, { name: "asc" }, { id: "asc" }],
 				select: {
 					id: true,
 					name: true,
@@ -148,6 +160,26 @@ export class SearchService {
 				},
 			}),
 		]);
+
+		const companies = rankByMatch(
+			companyRows,
+			term,
+			(company) => company.name,
+			SEARCH.quick.perKind,
+		);
+		const contacts = rankByMatch(
+			contactRows,
+			term,
+			(contact) =>
+				[contact.firstName, contact.lastName].filter(Boolean).join(" "),
+			SEARCH.quick.perKind,
+		);
+		const deals = rankByMatch(
+			dealRows,
+			term,
+			(deal) => deal.name,
+			SEARCH.quick.perKind,
+		);
 
 		return {
 			hits: [

@@ -127,6 +127,10 @@ function chunked<Item>(items: Item[], size = MAX_BULK_IDS): Item[][] {
 	return chunks;
 }
 
+function closedAtOf(value: string | undefined): Date | undefined {
+	return value === undefined ? undefined : new Date(value);
+}
+
 function unique(values: Array<string | undefined>): string[] {
 	return [...new Set(values.filter((value) => value !== undefined))];
 }
@@ -699,18 +703,21 @@ export class CsvImportService {
 					row: line.row,
 					kind: "create",
 					run: async () => {
-						const created = await this.deals.create({
-							name: data.name,
-							companyId,
-							ownerId: owner.value ?? context.actingUserId,
-							stage: data.stage,
-							amountCents:
-								data.amount === undefined
-									? undefined
-									: amountCentsOf(data.amount),
-							currency: data.currency,
-							expectedCloseDate: data.expectedCloseDate,
-						});
+						const created = await this.deals.create(
+							{
+								name: data.name,
+								companyId,
+								ownerId: owner.value ?? context.actingUserId,
+								stage: data.stage,
+								amountCents:
+									data.amount === undefined
+										? undefined
+										: amountCentsOf(data.amount),
+								currency: data.currency,
+								expectedCloseDate: data.expectedCloseDate,
+							},
+							{ closedAt: closedAtOf(data.closedAt) },
+						);
 						if (data.stage && isClosedStage(data.stage) && data.closedReason) {
 							await this.db.deal.update({
 								where: { id: created.id },
@@ -747,7 +754,19 @@ export class CsvImportService {
 				data.stage !== undefined && data.stage !== current.stage
 					? data.stage
 					: undefined;
-			if (Object.keys(patch).length === 0 && stage === undefined) {
+			const closedAt =
+				stage === undefined &&
+				data.stage !== undefined &&
+				isClosedStage(data.stage) &&
+				data.closedAt !== undefined &&
+				data.closedAt !== current.closedAt
+					? data.closedAt
+					: undefined;
+			if (
+				Object.keys(patch).length === 0 &&
+				stage === undefined &&
+				closedAt === undefined
+			) {
 				plan.skipped.push({ row: line.row, message: "Nothing changed." });
 				continue;
 			}
@@ -762,7 +781,11 @@ export class CsvImportService {
 						await this.deals.setStage(
 							{ id: existing.id, stage, closedReason: data.closedReason },
 							context.actingUserId,
+							closedAtOf(data.closedAt),
 						);
+					}
+					if (closedAt !== undefined) {
+						await this.deals.setClosedAt(existing.id, new Date(closedAt));
 					}
 				},
 			});

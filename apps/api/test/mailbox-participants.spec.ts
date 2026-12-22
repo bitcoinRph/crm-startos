@@ -65,6 +65,9 @@ describe("isAutomatedAddress", () => {
 			"notifications@acme.com",
 			"mailer-daemon@acme.com",
 			"bounces+123@acme.com",
+			"donotreply@acme.com",
+			"postmaster@acme.com",
+			"bounce@acme.com",
 		]) {
 			expect(isAutomatedAddress(email)).toBe(true);
 		}
@@ -271,21 +274,42 @@ describe("isAutomatedAddress — scheduling tools", () => {
 			"calendar-invite@lu.ma",
 			"invites@calendly.com",
 			"scheduling@acme.com",
-			"bookings@acme.com",
-			"meetings@acme.com",
 		]) {
 			expect(isAutomatedAddress(email)).toBe(true);
 		}
 	});
 
-	it("catches shared inboxes, which are not people", () => {
+	it("lets a small customer's shared inbox through", () => {
 		for (const email of [
+			"info@acme.com",
 			"sales@acme.com",
 			"support@acme.com",
-			"info@acme.com",
+			"hello@acme.com",
+			"help@acme.com",
+			"contact@acme.com",
+			"team@acme.com",
+			"billing@acme.com",
+			"accounts@acme.com",
+			"bookings@acme.com",
+			"meetings@acme.com",
 		]) {
-			expect(isAutomatedAddress(email)).toBe(true);
+			expect(isAutomatedAddress(email)).toBe(false);
 		}
+	});
+
+	it("files a customer who writes from info@", () => {
+		const options = {
+			ourDomains: new Set<string>(),
+			ourAddresses: new Set<string>(),
+			suppressedDomains: new Set<string>(),
+			suppressedEmails: new Set<string>(),
+		};
+		expect(
+			externalParticipants(
+				[person("info@acme.com"), person("noreply@acme.com")],
+				options,
+			),
+		).toEqual([person("info@acme.com")]);
 	});
 
 	it("still lets real people through", () => {

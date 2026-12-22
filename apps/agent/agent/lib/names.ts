@@ -1,3 +1,7 @@
+import { IDENTITY } from "./identity-config";
+
+const LEGAL_SUFFIXES: ReadonlySet<string> = new Set(IDENTITY.legalSuffixes);
+
 export function searchTerms(local: string): string[] {
 	const handle = local.toLowerCase().replace(/[^a-z0-9._-]/g, "");
 	const terms: string[] = [];
@@ -27,15 +31,22 @@ export function looksLikeSameCompany(
 	companyName: string,
 	domain: string,
 ): boolean {
-	const a = normalise(employer);
-	const b = normalise(companyName);
-	const c = normalise(domain.replace(/\.[a-z.]+$/, ""));
+	const a = companyKey(employer);
+	const b = companyKey(companyName);
+	const c = normalise(hostOf(domain).replace(/\.[a-z.]+$/, ""));
 
 	if (!a || (!b && !c)) return false;
-	return (
-		(b !== "" && (a === b || a.includes(b) || b.includes(a))) ||
-		(c !== "" && a.includes(c))
-	);
+	return (b !== "" && a === b) || (c !== "" && a === c);
+}
+
+function companyKey(value: string): string {
+	const tokens = fold(value)
+		.split(/[^a-z0-9]+/)
+		.filter(Boolean);
+	while (tokens.length > 1 && LEGAL_SUFFIXES.has(tokens.at(-1) ?? "")) {
+		tokens.pop();
+	}
+	return tokens.join("");
 }
 
 export function nameMatchesLocalPart(
@@ -46,7 +57,9 @@ export function nameMatchesLocalPart(
 	const last = normalise(person.lastName ?? "");
 	const handle = normalise(local);
 
-	if (!handle || (!first && !last)) return false;
+	if (handle.length < IDENTITY.handle.minimumLength || (!first && !last)) {
+		return false;
+	}
 
 	const forms = [
 		`${first}${last}`,
@@ -58,10 +71,7 @@ export function nameMatchesLocalPart(
 		last,
 	].filter(Boolean);
 
-	return forms.some(
-		(form) =>
-			form === handle || form.startsWith(handle) || handle.startsWith(form),
-	);
+	return forms.some((form) => form === handle);
 }
 
 export function isDerivedName(
@@ -128,5 +138,9 @@ function words(value: string | null): string[] {
 }
 
 export function normalise(value: string): string {
-	return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+	return fold(value).replace(/[^a-z0-9]/g, "");
+}
+
+function fold(value: string): string {
+	return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }

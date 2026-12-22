@@ -1,0 +1,22 @@
+CREATE TABLE "companySiteRead" (
+    "companyId" TEXT NOT NULL,
+    "pageKey" TEXT NOT NULL,
+    "domain" TEXT NOT NULL,
+    "requestedUrl" TEXT NOT NULL,
+    "finalUrl" TEXT,
+    "lastOutcome" TEXT NOT NULL,
+    "httpStatus" INTEGER,
+    "reason" TEXT,
+    "contentHash" TEXT,
+    "lastGoodReadAt" TIMESTAMP(3),
+    "lastAttemptAt" TIMESTAMP(3) NOT NULL,
+    "runId" TEXT,
+    "readerId" TEXT NOT NULL,
+    "readerVersion" TEXT,
+    "observations" JSONB NOT NULL DEFAULT '[]',
+    "pageCandidates" JSONB NOT NULL DEFAULT '[]',
+    CONSTRAINT "companySiteRead_pkey" PRIMARY KEY ("companyId", "pageKey"),
+    CONSTRAINT "companySiteRead_pageKey_check" CHECK ("pageKey" IN ('home', 'services', 'pricing', 'contact', 'faq', 'customers')),
+    CONSTRAINT "companySiteRead_lastOutcome_check" CHECK ("lastOutcome" IN ('READ', 'GONE', 'REFUSED', 'FAILED')),
+    CONSTRAINT "companySiteRead_companyId_fkey" FOREIGN KEY ("companyId") REFERENCES "company"("id") ON DELETE CASCADE ON UPDATE CASCADE
+);

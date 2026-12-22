@@ -5,7 +5,7 @@ import {
 	bridgeConfigured,
 	mintBridgeToken,
 } from "@/lib/agent-bridge";
-import { getSession } from "@/lib/session";
+import { getBrowserSession } from "@/lib/session";
 
 async function handler(request: Request): Promise<Response> {
 	await connection();
@@ -17,7 +17,7 @@ async function handler(request: Request): Promise<Response> {
 		);
 	}
 
-	const session = await getSession();
+	const session = await getBrowserSession();
 	if (!session) {
 		return Response.json({ error: "Not signed in." }, { status: 401 });
 	}
@@ -30,6 +30,7 @@ async function handler(request: Request): Promise<Response> {
 	for (const header of [
 		"host",
 		"cookie",
+		"x-api-key",
 		"x-forwarded-host",
 		"x-forwarded-proto",
 		"x-forwarded-for",

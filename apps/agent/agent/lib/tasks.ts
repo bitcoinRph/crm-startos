@@ -13,6 +13,7 @@ export type LeasedTask = {
 	budget: number;
 	attempts: number;
 	priority: number;
+	requestedById: string | null;
 	dueAt: Date;
 };
 
@@ -44,6 +45,7 @@ export async function claimDue(
 	const claimed = await db.$queryRaw<LeasedTask[]>`
 		UPDATE "agentTask" AS t
 		SET "leasedUntil" = ${until},
+			"sessionId" = NULL,
 			"startedAt" = COALESCE(t."startedAt", ${now}),
 			"attempts" = t."attempts" + 1
 		FROM (
@@ -62,7 +64,7 @@ export async function claimDue(
 		) AS due
 		WHERE t.id = due.id
 		RETURNING t.id, t."contactId", t."companyId", t."dealId", t.kind, t.reason, t.payload,
-			t.budget, t.attempts, t.priority, t."dueAt";
+			t.budget, t.attempts, t.priority, t."requestedById", t."dueAt";
 	`;
 
 	return claimed.sort(
@@ -143,6 +145,50 @@ export async function noteSession(
 		where: { id: taskId, finishedAt: null },
 		data: { sessionId },
 	});
+}
+
+export type TaskTurn = {
+	attempts: number;
+	failedAttempt: number | null;
+	sessionId: string | null;
+	finishedAt: Date | null;
+};
+
+export async function taskTurn(taskId: string): Promise<TaskTurn | null> {
+	return db.agentTask.findUnique({
+		where: { id: taskId },
+		select: {
+			attempts: true,
+			failedAttempt: true,
+			sessionId: true,
+			finishedAt: true,
+		},
+	});
+}
+
+export async function releaseForRetry(
+	taskId: string,
+	attempt: number,
+	backoffMs: readonly number[] = DISPATCH.research.retry.backoffMs,
+): Promise<boolean> {
+	const step = Math.min(Math.max(attempt, 1), backoffMs.length) - 1;
+	const delayMs = backoffMs[step] ?? 0;
+
+	const { count } = await db.agentTask.updateMany({
+		where: {
+			id: taskId,
+			finishedAt: null,
+			attempts: attempt,
+			OR: [{ failedAttempt: null }, { failedAttempt: { not: attempt } }],
+		},
+		data: {
+			leasedUntil: null,
+			dueAt: new Date(Date.now() + delayMs),
+			failedAttempt: attempt,
+		},
+	});
+
+	return count > 0;
 }
 
 export async function scheduleTask(input: {

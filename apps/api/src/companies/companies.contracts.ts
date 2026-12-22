@@ -3,7 +3,7 @@ import { FIELD_TYPES } from "@crm/db/fields";
 import { z } from "zod";
 import { bulkIdsInput } from "../crm/bulk";
 import { fieldEntity, recordFieldValues } from "../fields/fields.contracts";
-import { activityFacetInput, listInput } from "../trpc/list-input";
+import { activityFacetInput, facetsInput, listInput } from "../trpc/list-input";
 
 export const companyListInput = listInput.extend({
 	owner: z.array(z.string()).default([]),
@@ -13,6 +13,7 @@ export const companyListInput = listInput.extend({
 	activity: activityFacetInput.default([]),
 	fields: z.record(z.string(), z.array(z.string())).default({}),
 	archived: z.boolean().default(false),
+	facets: facetsInput,
 });
 
 export type CompanyListInput = z.infer<typeof companyListInput>;

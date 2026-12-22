@@ -25,7 +25,7 @@ export default defineTool({
 		const evidence =
 			history.stats.emails === 0 && history.stats.meetings === 0
 				? "We have never actually spoken to this person. Nothing here is evidence of anything."
-				: "A signature block or a reply from their own address is primary evidence — record it as `crm.signature-block` or `crm.thread-reply`.";
+				: "A signature block or a reply from their own address is primary evidence. Record the value exactly as their email states it; the code finds that email and attaches `crm.signature-block` or `crm.thread-reply` itself.";
 
 		const reach = history.contact.company
 			? ` Their company is \`${history.contact.company.id}\` — read_company_history or enrich_company take that id directly.`

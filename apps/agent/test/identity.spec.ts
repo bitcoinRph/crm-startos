@@ -82,6 +82,66 @@ describe("verdictFor", () => {
 		expect(verdict.confidence).toBe("medium");
 	});
 
+	it("refuses a namesake at a company whose name contains the employer", () => {
+		const verdict = verdictFor(
+			person({
+				firstName: "Jonathan",
+				lastName: "Reyes",
+				fullName: "Jonathan Reyes",
+				currentRoles: [role("Acme Holdings Group", "acmeholdings.com")],
+			}),
+			{
+				email: "jonathan@acme.com",
+				companyName: "Acme",
+				companyDomain: "acme.com",
+			},
+		);
+
+		expect(verdict.employerMatches).toBe(false);
+		expect(verdict.isSamePerson).toBe(false);
+	});
+
+	it("refuses a colleague whose first name starts the handle", () => {
+		const verdict = verdictFor(
+			person({ firstName: "Al", lastName: "Brennan", fullName: "Al Brennan" }),
+			{ ...CLAIM, email: "alexandra@fernhill.com" },
+		);
+
+		expect(verdict.employerMatches).toBe(true);
+		expect(verdict.nameMatches).toBe(false);
+		expect(verdict.isSamePerson).toBe(false);
+	});
+
+	it("refuses a colleague whose name the handle only begins", () => {
+		const verdict = verdictFor(
+			person({
+				firstName: "Daniela",
+				lastName: "Ricci",
+				fullName: "Daniela Ricci",
+			}),
+			{ ...CLAIM, email: "dan@fernhill.com" },
+		);
+
+		expect(verdict.nameMatches).toBe(false);
+		expect(verdict.isSamePerson).toBe(false);
+	});
+
+	it("accepts the same person behind a legal suffix and accents", () => {
+		const verdict = verdictFor(
+			person({
+				firstName: "José",
+				lastName: "Núñez",
+				fullName: "José Núñez",
+				currentRoles: [role("Fernhill, Inc.", null)],
+			}),
+			{ ...CLAIM, email: "jose.nunez@fernhill.com" },
+		);
+
+		expect(verdict.employerMatches).toBe(true);
+		expect(verdict.nameMatches).toBe(true);
+		expect(verdict.isSamePerson).toBe(true);
+	});
+
 	it("refuses a stranger outright", () => {
 		const verdict = verdictFor(
 			person({

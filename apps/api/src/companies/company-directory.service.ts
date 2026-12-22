@@ -2,7 +2,7 @@ import { EnrichmentStatus } from "@crm/db";
 import { lockIdempotencyKey } from "@crm/db/idempotency";
 import { Injectable, Logger } from "@nestjs/common";
 import { AgentTriggerService } from "../agent/agent-trigger.service";
-import { domainFromEmail } from "./domain";
+import { closestByDomain, domainAndParents, domainFromEmail } from "./domain";
 
 type CompanyDirectoryOptions = {
 	ownerId?: string | null;
@@ -29,10 +29,11 @@ export class CompanyDirectoryService {
 	): Promise<string> {
 		const outcome = await this.agent.withCrmEvents(async (tx, emit) => {
 			await lockIdempotencyKey(tx, `company-directory:${domain}`);
-			const existing = await tx.company.findFirst({
-				where: { domain, archivedAt: null },
-				select: { id: true },
+			const known = await tx.company.findMany({
+				where: { domain: { in: domainAndParents(domain) }, archivedAt: null },
+				select: { id: true, domain: true },
 			});
+			const existing = closestByDomain(domain, known);
 			if (existing) return { id: existing.id, created: false as const };
 
 			const company = await tx.company.create({

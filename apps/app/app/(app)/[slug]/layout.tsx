@@ -6,6 +6,7 @@ import { AppIconRail, AppIconRailFallback } from "@/components/app-icon-rail";
 import { QuickSwitcher } from "@/components/crm/quick-switcher";
 import { RecordSheetHost } from "@/components/crm/record-sheet/record-sheet-host";
 import { MobileNavProvider } from "@/components/mobile-nav";
+import { WorkspaceTimeZoneSync } from "@/components/workspace-time-zone-sync";
 import { requireMailboxAccess } from "@/lib/session";
 import { HydrateClient } from "@/lib/trpc/hydrate";
 import { getServerQueryClient, getServerTrpc } from "@/lib/trpc/server";
@@ -35,6 +36,8 @@ export default function AppLayout({
 				<Suspense fallback={null}>
 					<QuickSwitcher />
 				</Suspense>
+
+				<WorkspaceTimeZoneSync />
 			</div>
 		</MobileNavProvider>
 	);

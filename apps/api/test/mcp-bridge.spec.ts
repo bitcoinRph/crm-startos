@@ -35,6 +35,12 @@ import {
 	type ApiKeyProfile,
 	KEY_PERMISSIONS,
 } from "../src/api-keys/api-key-profiles";
+import { contactListInput } from "../src/contacts/contacts.contracts";
+import { ContactsService } from "../src/contacts/contacts.service";
+import { CSV } from "../src/csv/csv-config";
+import { CsvExportService } from "../src/csv/csv-export.service";
+import { FieldsService } from "../src/fields/fields.service";
+import { McpIdempotencyService } from "../src/mcp/mcp-idempotency.service";
 import { MCP_TOOLS } from "../src/mcp/mcp-tools";
 import { RecordChangesService } from "../src/record-changes/record-changes.service";
 import {
@@ -770,6 +776,15 @@ const existingProfileTools = {
 	],
 } as const;
 
+const ARCHIVE_TOOLS = [
+	"archive_contact",
+	"restore_contact",
+	"archive_company",
+	"restore_company",
+	"archive_deal",
+	"restore_deal",
+] as const;
+
 const profileTools = {
 	crm_integration: [
 		...existingProfileTools.crm_integration,
@@ -778,6 +793,7 @@ const profileTools = {
 		"intake_submit",
 		"export_csv",
 		"record_history",
+		...ARCHIVE_TOOLS,
 	],
 	agent_propose: [
 		...existingProfileTools.agent_propose,
@@ -800,6 +816,7 @@ const profileTools = {
 		"intake_submit",
 		"export_csv",
 		"record_history",
+		...ARCHIVE_TOOLS,
 	],
 	intake: ["intake_submit"],
 } as const;
@@ -938,6 +955,12 @@ describe("MCP profile discovery", () => {
 			["list_fields", { entity: "CONTACT" }],
 			["export_csv", { entity: "companies" }],
 			["record_history", {}],
+			["archive_contact", { id: contactId }],
+			["restore_contact", { id: contactId }],
+			["archive_company", { id: companyId }],
+			["restore_company", { id: companyId }],
+			["archive_deal", { id: dealId }],
+			["restore_deal", { id: dealId }],
 		]);
 		await db.activity.create({
 			data: {
@@ -1779,13 +1802,14 @@ describe("MCP deterministic follow-ups", () => {
 		}
 	});
 
-	it("T1 compares instants and defines due_today as the remaining local day", async () => {
+	it("T1 compares instants and defines due_today as the whole local day", async () => {
 		await tasks([
 			"2026-10-23T04:00:00Z",
 			"2026-10-23T20:00:00Z",
 			"2026-10-24T04:00:00Z",
 			"2026-10-23T12:00:00Z",
 			null,
+			"2026-10-23T03:59:59Z",
 		]);
 		const result = await follow(followInput);
 		expect(result.boundaries).toEqual({
@@ -1796,7 +1820,8 @@ describe("MCP deterministic follow-ups", () => {
 		expect(
 			result.items.map((item) => [item.category, item.dueLocalDate]),
 		).toEqual([
-			["overdue", "2026-10-23"],
+			["overdue", "2026-10-22"],
+			["due_today", "2026-10-23"],
 			["due_today", "2026-10-23"],
 			["due_today", "2026-10-23"],
 			["next_days", "2026-10-24"],
@@ -1804,11 +1829,11 @@ describe("MCP deterministic follow-ups", () => {
 		]);
 		expect(result.counts).toEqual({
 			overdue: 1,
-			due_today: 2,
+			due_today: 3,
 			next_days: 1,
 			later: 0,
 			undated: 1,
-			total: 5,
+			total: 6,
 		});
 		expect(result.asOf).toBe("2026-10-23T12:00:00.000Z");
 	});
@@ -2617,6 +2642,7 @@ describe("record change ledger", () => {
 				});
 			}),
 		);
+		await db.$executeRaw`UPDATE "recordChange" SET "createdAt" = date_trunc('second', "createdAt") WHERE "recordId" = ${contactId}`;
 		const [second, first, raw] = await contactHistory();
 		expect(raw).toMatchObject({
 			after: { phone: "+1 555 0101" },
@@ -2697,5 +2723,449 @@ describe("record change ledger", () => {
 				where: { id: z.string().parse(newest?.id) },
 			}),
 		).not.toBeNull();
+	});
+});
+
+describe("MCP agent safety", () => {
+	it("U1 rejects an unknown argument and names the allowed ones", async () => {
+		const search = await call(reader, {
+			name: "search_crm",
+			arguments: { query: "acme" },
+		});
+		expect(search.isError).toBe(true);
+		expect(search.content[0]?.text).toBe(
+			'Unknown argument "query" for search_crm. Allowed: q.',
+		);
+		const list = await call(reader, {
+			name: "list_contacts",
+			arguments: { search: "acme", page: 1 },
+		});
+		expect(list.isError).toBe(true);
+		expect(list.content[0]?.text).toContain('Unknown argument "search"');
+		expect(list.content[0]?.text).toContain("Allowed:");
+	});
+
+	it("U2 rejects an unknown field inside data and changes nothing", async () => {
+		const writer = await connect({ "x-api-key": (await createKey()).key });
+		const result = await call(writer, {
+			name: "update_contact",
+			arguments: { id: contactId, data: { phoneNumber: "+15550100" } },
+		});
+		expect(result.isError).toBe(true);
+		expect(result.content[0]?.text).toContain('"data.phoneNumber"');
+		expect(result.content[0]?.text).toContain("update_contact");
+	});
+
+	it("U3 hides the facets switch from the agent and rejects it", async () => {
+		const { tools } = await reader.listTools();
+		for (const name of ["list_contacts", "list_companies", "list_deals"]) {
+			const properties = z
+				.object({ properties: z.record(z.string(), z.unknown()) })
+				.parse(
+					tools.find((tool) => tool.name === name)?.inputSchema,
+				).properties;
+			expect(Object.keys(properties)).not.toContain("facets");
+		}
+		const result = await call(reader, {
+			name: "list_contacts",
+			arguments: { facets: true },
+		});
+		expect(result.isError).toBe(true);
+	});
+
+	it("F1 returns no facet data over MCP and runs no facet queries", async () => {
+		const groupBy = spyOn(FieldsService.prototype, "filterFacetCounts");
+		try {
+			for (const name of ["list_contacts", "list_companies", "list_deals"]) {
+				const result = await read(
+					name,
+					{ pageSize: 5 },
+					z.object({
+						rows: z.array(z.object({ id: z.string() })),
+						facetCounts: z.record(z.string(), z.unknown()),
+					}),
+				);
+				expect(result.rows.length).toBeGreaterThan(0);
+				expect(result.facetCounts).toEqual({});
+			}
+			expect(groupBy).not.toHaveBeenCalled();
+		} finally {
+			groupBy.mockRestore();
+		}
+	});
+
+	it("F2 keeps facet counts for the web contacts list", async () => {
+		const groupBy = spyOn(FieldsService.prototype, "filterFacetCounts");
+		try {
+			const result = await app
+				.get(ContactsService)
+				.list(contactListInput.parse({ q: prefix }));
+			expect(Object.keys(result.facetCounts)).toContain("owner");
+			expect(Object.keys(result.facetCounts)).toContain("company");
+			expect(groupBy).toHaveBeenCalled();
+		} finally {
+			groupBy.mockRestore();
+		}
+	});
+
+	it("C1 caps an agent CSV export at the default and reports truncation", async () => {
+		const total = CSV.export.agent.defaultRows + 5;
+		await db.contact.createMany({
+			data: Array.from({ length: total }, (_, index) => ({
+				id: `${prefix}-bulk-${index}`,
+				firstName: `${prefix} bulk ${index}`,
+			})),
+		});
+		const exported = z.object({
+			csv: z.string(),
+			rows: z.number(),
+			truncated: z.boolean(),
+		});
+		const capped = await read("export_csv", { entity: "contacts" }, exported);
+		expect(capped.rows).toBe(CSV.export.agent.defaultRows);
+		expect(capped.truncated).toBe(true);
+		const few = await read(
+			"export_csv",
+			{ entity: "contacts", limit: 3 },
+			exported,
+		);
+		expect(few.rows).toBe(3);
+		expect(few.truncated).toBe(true);
+		const tooMany = await call(reader, {
+			name: "export_csv",
+			arguments: { entity: "contacts", limit: CSV.export.agent.maxRows + 1 },
+		});
+		expect(tooMany.isError).toBe(true);
+	});
+
+	it("C2 keeps the web export on its own row cap", async () => {
+		const exported = await app.get(CsvExportService).export("companies");
+		expect(exported.rows).toBeGreaterThan(0);
+	});
+
+	it("S1 fails search_crm for a one-character query", async () => {
+		const result = await call(reader, {
+			name: "search_crm",
+			arguments: { q: "a" },
+		});
+		expect(result.isError).toBe(true);
+		expect(result.content[0]?.text).toContain("q needs at least 2 characters");
+		const web = await app.get(SearchService).quick("a");
+		expect(web.hits).toEqual([]);
+	});
+});
+
+describe("MCP idempotent creates", () => {
+	const created = z.object({ id: z.string() });
+
+	async function writer() {
+		return connect({ "x-api-key": (await createKey("crm_integration")).key });
+	}
+
+	function idOf(result: z.infer<typeof wireResult>) {
+		expect(result.isError).not.toBe(true);
+		return created.parse(JSON.parse(z.string().parse(result.content[0]?.text)))
+			.id;
+	}
+
+	afterEach(async () => {
+		await db.mcpIdempotencyKey.deleteMany({
+			where: { key: { startsWith: prefix } },
+		});
+		await db.activity.deleteMany({ where: { createdById: userId } });
+		await db.deal.deleteMany({ where: { companyId } });
+		const contacts = await db.contact.findMany({
+			where: { firstName: { startsWith: `${prefix} idem` } },
+			select: { id: true },
+		});
+		const contactIds = contacts.map((contact) => contact.id);
+		await db.contact.deleteMany({ where: { id: { in: contactIds } } });
+		const companies = await db.company.findMany({
+			where: { name: { startsWith: `${prefix} idem` } },
+			select: { id: true },
+		});
+		const companyIds = companies.map((company) => company.id);
+		await db.agentTask.deleteMany({
+			where: {
+				OR: [
+					{ contactId: { in: contactIds } },
+					{ companyId: { in: companyIds } },
+				],
+			},
+		});
+		await db.agentEvent.deleteMany({
+			where: { contactId: { in: contactIds } },
+		});
+		await db.company.deleteMany({ where: { id: { in: companyIds } } });
+	});
+
+	it("I1 offers idempotencyKey on every create tool and not on reads", async () => {
+		const { tools } = await (await connect({ cookie })).listTools();
+		const keyed = tools
+			.filter((tool) =>
+				Object.keys(
+					z
+						.object({ properties: z.record(z.string(), z.unknown()) })
+						.parse(tool.inputSchema).properties,
+				).includes("idempotencyKey"),
+			)
+			.map((tool) => tool.name)
+			.sort();
+		expect(keyed).toEqual(
+			[
+				"create_company",
+				"create_contact",
+				"create_deal",
+				"intake_submit",
+				"log_activity",
+				"sales_create_request",
+			].sort(),
+		);
+	});
+
+	it("I2 a repeated create returns the first result and writes once", async () => {
+		const client = await writer();
+		const params = {
+			name: "create_contact",
+			arguments: {
+				firstName: `${prefix} idem contact`,
+				idempotencyKey: `${prefix}-contact`,
+			},
+		};
+		const first = await call(client, params);
+		const second = await call(client, params);
+		expect(second.content[0]?.text).toBe(first.content[0]?.text);
+		expect(idOf(second)).toBe(idOf(first));
+		expect(
+			await db.contact.count({
+				where: { firstName: `${prefix} idem contact` },
+			}),
+		).toBe(1);
+	});
+
+	it("I3 two parallel calls with one key make one row", async () => {
+		const client = await writer();
+		const params = {
+			name: "create_company",
+			arguments: {
+				name: `${prefix} idem company`,
+				idempotencyKey: `${prefix}-company`,
+			},
+		};
+		const [first, second] = await Promise.all([
+			call(client, params),
+			call(client, params),
+		]);
+		expect(idOf(second)).toBe(idOf(first));
+		expect(
+			await db.company.count({ where: { name: `${prefix} idem company` } }),
+		).toBe(1);
+		expect(
+			await db.mcpIdempotencyKey.count({
+				where: { key: `${prefix}-company` },
+			}),
+		).toBe(1);
+	});
+
+	it("I4 the same key with other arguments fails and writes nothing", async () => {
+		const client = await writer();
+		const key = `${prefix}-deal`;
+		const deal = { name: `${prefix} idem deal`, companyId, ownerId: userId };
+		idOf(
+			await call(client, {
+				name: "create_deal",
+				arguments: { ...deal, idempotencyKey: key },
+			}),
+		);
+		const changed = await call(client, {
+			name: "create_deal",
+			arguments: { ...deal, amountCents: 100, idempotencyKey: key },
+		});
+		expect(changed.isError).toBe(true);
+		expect(changed.content[0]?.text).toContain("idempotencyKey");
+		expect(changed.content[0]?.text).toContain("other arguments");
+		const otherTool = await call(client, {
+			name: "log_activity",
+			arguments: {
+				type: "NOTE",
+				body: "synthetic",
+				contactId,
+				idempotencyKey: key,
+			},
+		});
+		expect(otherTool.isError).toBe(true);
+		expect(otherTool.content[0]?.text).toContain("idempotencyKey");
+		expect(await db.deal.count({ where: { companyId } })).toBe(2);
+		expect(await db.activity.count({ where: { createdById: userId } })).toBe(0);
+	});
+
+	it("I5 scopes a key to its caller and writes again after the TTL", async () => {
+		const params = {
+			name: "create_contact",
+			arguments: {
+				firstName: `${prefix} idem scoped`,
+				idempotencyKey: `${prefix}-scoped`,
+			},
+		};
+		const first = idOf(await call(await writer(), params));
+		const other = idOf(await call(await writer(), params));
+		expect(other).not.toBe(first);
+		await db.mcpIdempotencyKey.updateMany({
+			where: { key: `${prefix}-scoped` },
+			data: { expiresAt: new Date(Date.now() - 1_000) },
+		});
+		const client = await writer();
+		const fresh = idOf(await call(client, params));
+		expect([first, other]).not.toContain(fresh);
+		expect(idOf(await call(client, params))).toBe(fresh);
+		expect(
+			await db.contact.count({ where: { firstName: `${prefix} idem scoped` } }),
+		).toBe(3);
+	});
+
+	it("I7 the archive prune removes expired keys only", async () => {
+		const client = await writer();
+		for (const name of ["kept", "expired"])
+			idOf(
+				await call(client, {
+					name: "create_contact",
+					arguments: {
+						firstName: `${prefix} idem ${name}`,
+						idempotencyKey: `${prefix}-${name}`,
+					},
+				}),
+			);
+		await db.mcpIdempotencyKey.updateMany({
+			where: { key: `${prefix}-expired` },
+			data: { expiresAt: new Date(Date.now() - 1_000) },
+		});
+		expect(
+			await app.get(McpIdempotencyService).purgeExpired(new Date()),
+		).toBeGreaterThanOrEqual(1);
+		expect(
+			(
+				await db.mcpIdempotencyKey.findMany({
+					where: { key: { startsWith: prefix } },
+					select: { key: true },
+				})
+			).map((row) => row.key),
+		).toEqual([`${prefix}-kept`]);
+	});
+
+	it("I6 a failed call keeps no key, and a bad key is refused before any write", async () => {
+		const client = await writer();
+		const failed = await call(client, {
+			name: "create_deal",
+			arguments: {
+				name: `${prefix} idem missing`,
+				companyId: `${prefix}-missing`,
+				ownerId: userId,
+				idempotencyKey: `${prefix}-failed`,
+			},
+		});
+		expect(failed.isError).toBe(true);
+		expect(
+			await db.mcpIdempotencyKey.count({ where: { key: `${prefix}-failed` } }),
+		).toBe(0);
+		const tooLong = await call(client, {
+			name: "create_contact",
+			arguments: {
+				firstName: `${prefix} idem long`,
+				idempotencyKey: `${prefix}${"x".repeat(300)}`,
+			},
+		});
+		expect(tooLong.isError).toBe(true);
+		expect(tooLong.content[0]?.text).toContain("idempotencyKey");
+		const read = await call(reader, {
+			name: "list_contacts",
+			arguments: { idempotencyKey: `${prefix}-read` },
+		});
+		expect(read.isError).toBe(true);
+		expect(read.content[0]?.text).toContain(
+			'Unknown argument "idempotencyKey"',
+		);
+		expect(
+			await db.contact.count({
+				where: { firstName: { startsWith: `${prefix} idem` } },
+			}),
+		).toBe(0);
+	});
+});
+
+describe("MCP archive and restore", () => {
+	const records = [
+		{ kind: "contact", list: "list_contacts", id: () => contactId },
+		{ kind: "company", list: "list_companies", id: () => companyId },
+		{ kind: "deal", list: "list_deals", id: () => dealId },
+	] as const;
+
+	async function archivedAt(kind: (typeof records)[number]["kind"]) {
+		const where = { where: { id: { in: [contactId, companyId, dealId] } } };
+		const rows =
+			kind === "contact"
+				? await db.contact.findMany(where)
+				: kind === "company"
+					? await db.company.findMany(where)
+					: await db.deal.findMany(where);
+		expect(rows).toHaveLength(1);
+		return rows[0]?.archivedAt ?? null;
+	}
+
+	async function listed(list: string, archived: boolean) {
+		const result = await read(
+			list,
+			{ q: prefix, archived },
+			z.object({ rows: z.array(z.object({ id: z.string() })) }),
+		);
+		return result.rows.map((row) => row.id);
+	}
+
+	it("A1 a write key archives and restores each record without deleting it", async () => {
+		const writer = await connect({
+			"x-api-key": (await createKey("crm_integration")).key,
+		});
+		for (const record of records) {
+			const id = record.id();
+			const archived = await call(writer, {
+				name: `archive_${record.kind}`,
+				arguments: { id },
+			});
+			expect(archived.isError).not.toBe(true);
+			expect(await archivedAt(record.kind)).toBeInstanceOf(Date);
+			expect(await listed(record.list, false)).not.toContain(id);
+			expect(await listed(record.list, true)).toContain(id);
+
+			const restored = await call(writer, {
+				name: `restore_${record.kind}`,
+				arguments: { id },
+			});
+			expect(restored.isError).not.toBe(true);
+			expect(await archivedAt(record.kind)).toBeNull();
+			expect(await listed(record.list, false)).toContain(id);
+		}
+	});
+
+	it("A2 a read key cannot see or call the archive tools", async () => {
+		const { tools } = await reader.listTools();
+		for (const name of ARCHIVE_TOOLS)
+			expect(tools.map((tool) => tool.name)).not.toContain(name);
+		const refused = await call(reader, {
+			name: "archive_contact",
+			arguments: { id: contactId },
+		});
+		expect(refused.content[0]?.text).toStartWith("FORBIDDEN:");
+		expect(await archivedAt("contact")).toBeNull();
+	});
+
+	it("A3 says archive is reversible and offers no hard delete", async () => {
+		for (const name of ARCHIVE_TOOLS.filter((tool) =>
+			tool.startsWith("archive_"),
+		)) {
+			const tool = MCP_TOOLS.find((entry) => entry.name === name);
+			expect(tool?.description).toContain("reversible");
+		}
+		expect(
+			MCP_TOOLS.filter((tool) => /purge|delete/i.test(tool.procedure)),
+		).toEqual([]);
 	});
 });

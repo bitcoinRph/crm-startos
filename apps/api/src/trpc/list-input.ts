@@ -14,6 +14,10 @@ export type FacetCount = Record<string, number>;
 
 type FacetCounts = Record<string, FacetCount>;
 
+export const facetsInput = z.boolean().optional();
+
+export const NO_FACETS: FacetCounts = {};
+
 export type ListResult<TRow> = {
 	rows: TRow[];
 	total: number;
@@ -38,13 +42,17 @@ export interface OrderByColumns<TOrderBy> {
 	[column: string]: (dir: SortDirection) => TOrderBy;
 }
 
-export function resolveOrderBy<TOrderBy>(
+type IdTiebreak = { id?: SortDirection };
+
+export function resolveOrderBy<TOrderBy extends IdTiebreak>(
 	input: Pick<ListInput, "sort" | "dir">,
-	columns: OrderByColumns<TOrderBy>,
-	fallback: TOrderBy,
-): TOrderBy {
+	columns: OrderByColumns<TOrderBy | TOrderBy[]>,
+	fallback: TOrderBy | TOrderBy[],
+): (TOrderBy | IdTiebreak)[] {
 	const column = columns[input.sort];
-	return column ? column(input.dir) : fallback;
+	const chosen = column ? column(input.dir) : fallback;
+	const tiebreak: IdTiebreak = { id: "asc" };
+	return [...(Array.isArray(chosen) ? chosen : [chosen]), tiebreak];
 }
 
 export function countsByKey<
@@ -63,8 +71,6 @@ export function countsByKey<
 
 	return counts;
 }
-
-export const FACET_ALL = "all";
 
 export const FACET_UNASSIGNED = "unassigned";
 
@@ -92,8 +98,6 @@ export function archivedFilter(archived: boolean) {
 }
 
 export const ACTIVITY_WINDOWS = ["7", "30", "90"] as const;
-
-export type ActivityWindow = (typeof ACTIVITY_WINDOWS)[number];
 
 const activityWindowSet: ReadonlySet<string> = new Set(ACTIVITY_WINDOWS);
 

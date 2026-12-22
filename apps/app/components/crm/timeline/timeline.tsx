@@ -135,10 +135,12 @@ function TimelineDay({
 	label,
 	entries,
 	anchor,
+	todayStart,
 }: {
 	label: string;
 	entries: TimelineEntryData[];
 	anchor: TimelineAnchor;
+	todayStart: string | null;
 }) {
 	return (
 		<section>
@@ -147,7 +149,12 @@ function TimelineDay({
 			</h3>
 			<ul className="divide-y">
 				{entries.map((entry) => (
-					<TimelineEntry key={entry.id} entry={entry} anchor={anchor} />
+					<TimelineEntry
+						key={entry.id}
+						entry={entry}
+						anchor={anchor}
+						todayStart={todayStart}
+					/>
 				))}
 			</ul>
 		</section>
@@ -183,6 +190,7 @@ export function Timeline({ anchor }: { anchor: TimelineAnchor }) {
 
 	const entries = history.data?.pages.flatMap((page) => page.entries) ?? [];
 	const pinnedEntries = tab === "all" ? (pinned.data?.entries ?? []) : [];
+	const todayStart = history.data?.pages[0]?.todayStart ?? null;
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
@@ -228,6 +236,7 @@ export function Timeline({ anchor }: { anchor: TimelineAnchor }) {
 							label="Outstanding"
 							entries={pinnedEntries}
 							anchor={anchor}
+							todayStart={todayStart}
 						/>
 					) : null}
 
@@ -237,6 +246,7 @@ export function Timeline({ anchor }: { anchor: TimelineAnchor }) {
 							label={group.label}
 							entries={group.entries}
 							anchor={anchor}
+							todayStart={todayStart}
 						/>
 					))}
 

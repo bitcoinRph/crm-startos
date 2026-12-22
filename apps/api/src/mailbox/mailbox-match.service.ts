@@ -4,6 +4,7 @@ import { lockIdempotencyKey } from "@crm/db/idempotency";
 import { Injectable, Logger } from "@nestjs/common";
 import { AgentTriggerService } from "../agent/agent-trigger.service";
 import { CompanyDirectoryService } from "../companies/company-directory.service";
+import { closestByDomain, domainAndParents } from "../companies/domain";
 import { EnrichmentLogService } from "../crm/enrichment-log.service";
 import { InjectDatabase } from "../database/database.constants";
 import {
@@ -100,7 +101,11 @@ export class MailboxMatchService {
 		}
 
 		const contact = await this.db.contact.findFirst({
-			where: { email: { in: external.map((person) => person.email) } },
+			where: {
+				email: { in: external.map((person) => person.email) },
+				archivedAt: null,
+			},
+			orderBy: { id: "asc" },
 			select: { id: true, companyId: true },
 		});
 
@@ -121,20 +126,21 @@ export class MailboxMatchService {
 		];
 
 		const known = await this.db.company.findMany({
-			where: { domain: { in: domains } },
+			where: {
+				domain: { in: [...new Set(domains.flatMap(domainAndParents))] },
+				archivedAt: null,
+			},
 			select: { id: true, domain: true },
 		});
 
 		const knownDomains = new Set(
-			known
-				.map((company) => company.domain)
-				.filter((domain): domain is string => domain !== null),
+			domains.filter((domain) => closestByDomain(domain, known)),
 		);
 
 		const domain = dominantDomain(external, knownDomains);
 		if (!domain) return { companyId: null, contactId: null, external };
 
-		const existing = known.find((company) => company.domain === domain);
+		const existing = closestByDomain(domain, known);
 		if (existing) {
 			return {
 				companyId: existing.id,

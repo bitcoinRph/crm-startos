@@ -1,11 +1,13 @@
 import { ActivityType, DealStage } from "@crm/db";
 import { activityMeta } from "@crm/validation/activity-meta";
 import { z } from "zod";
+import { timeZoneInput } from "../activities/activities.contracts";
 
 const DASHBOARD_SCOPES = ["me", "everyone"] as const;
 
 export const dashboardSummaryInput = z.object({
 	scope: z.enum(DASHBOARD_SCOPES).default("me"),
+	timeZone: timeZoneInput.optional(),
 });
 
 export type DashboardSummaryInput = z.infer<typeof dashboardSummaryInput>;
