@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.24.1](https://github.com/bitcoinRph/crm-startos/compare/v1.24.0...v1.24.1) (2026-12-24)
+
+
+### Fixes
+
+* **startos:** build the package with start-sdk 5.0.1 (1.24.0:1) ([#94](https://github.com/bitcoinRph/crm-startos/issues/94)) ([e355857](https://github.com/bitcoinRph/crm-startos/commit/e355857c79fa3bc35141f2f57e49e7f5901dc569))
+
+
+### Documentation
+
+* stop importing AGENTS.md into every cloud session ([#92](https://github.com/bitcoinRph/crm-startos/issues/92)) ([9a11975](https://github.com/bitcoinRph/crm-startos/commit/9a11975aca738807c81103964182eac0dab31161))
+
 ## [1.24.0](https://github.com/bitcoinRph/crm-startos/compare/v1.23.1...v1.24.0) (2026-12-16)
 
 
