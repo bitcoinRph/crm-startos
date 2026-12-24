@@ -140,7 +140,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     effects,
     { imageId: 'postgres' },
     sdk.Mounts.of().mountVolume({
-      volumeId: 'main',
+      volume: sdk.volumes.main,
       subpath: 'postgresql',
       mountpoint: '/var/lib/postgresql',
       readonly: false,
@@ -153,19 +153,19 @@ export const main = sdk.setupMain(async ({ effects }) => {
     { imageId: 'crm' },
     sdk.Mounts.of()
       .mountVolume({
-        volumeId: 'main',
+        volume: sdk.volumes.main,
         subpath: 'agent/workflow-data',
         mountpoint: workflowDataDir,
         readonly: false,
       })
       .mountVolume({
-        volumeId: 'main',
+        volume: sdk.volumes.main,
         subpath: 'agent/sandbox-cache',
         mountpoint: sandboxCacheDir,
         readonly: false,
       })
       .mountVolume({
-        volumeId: 'main',
+        volume: sdk.volumes.main,
         subpath: 'media',
         mountpoint: mediaDir,
         readonly: false,
