@@ -2,12 +2,12 @@ import { FileHelper, z } from '@start9labs/start-sdk'
 import { sdk } from '../sdk'
 import { localInferenceMaxOutputTokens } from '../utils'
 
-const adminShape = z.object({
+const adminShape = z.looseObject({
   email: z.string().catch(''),
   password: z.string().catch(''),
 })
 
-const signInShape = z.object({
+const signInShape = z.looseObject({
   allowedSignIn: z.string().catch(''),
   publicUrl: z.string().catch(''),
   googleClientId: z.string().catch(''),
@@ -28,7 +28,7 @@ const localInferenceShape = z
   })
   .strict()
 
-const agentShape = z.object({
+const agentShape = z.looseObject({
   aiGatewayApiKey: z.string().catch(''),
   perplexityApiKey: z.string().catch(''),
   githubToken: z.string().catch(''),
@@ -37,7 +37,7 @@ const agentShape = z.object({
   localInference: localInferenceShape.optional().catch(undefined),
 })
 
-const shape = z.object({
+const shape = z.looseObject({
   postgresPassword: z.string().catch(''),
   authSecret: z.string().catch(''),
   bridgeSecret: z.string().catch(''),

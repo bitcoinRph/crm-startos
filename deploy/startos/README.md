@@ -41,6 +41,8 @@ Freehold AI CRM is this fork of [Comp AI CRM](https://github.com/trycompai/crm),
 | `crm` | Built by the root `Dockerfile` from this repository: Node 24 with Bun, `bun install --frozen-lockfile`, `bun run build` | x86_64, aarch64 |
 | `postgres` | Official `postgres` image, 17 on Alpine | x86_64, aarch64 |
 
+The package is built with `@start9labs/start-sdk` 5.0.1 and needs StartOS 0.4.3 or later. The SDK supplies TypeScript, Prettier and ncc.
+
 Five daemons and three oneshots run from those two images, in this order:
 
 | Name | Kind | Command | Purpose |
@@ -151,7 +153,7 @@ Run this on a disposable StartOS server with synthetic data only. Never use real
 
 ## Local inference
 
-**Configure Local Inference** stores `modelId` and `maxOutputTokens` in `store.json` under `agent.localInference`. The endpoint is never an input: when a model is set, `dependencies.ts` requires the `ollama` package (`>=0.34.0:0`, health check `primary`) and `main.ts` resolves its bridge address with `sdk.host.getBridgeAddress(effects, { packageId: 'ollama', hostId: 'api-multi', internalPort: 11434 })`, which is the only route from this container to another package (`10.0.3.1:<assigned port>`; `.embassy` and loopback names do not reach it). `main.ts` then selects `LOCAL`, passes `CRM_LOCAL_INFERENCE_JSON` with `baseURL: http://<bridge>/v1` and the fixed 4096-token context, and allow-lists the bridge host in `CRM_LOCAL_INFERENCE_ALLOWED_HOSTS`. If a model is set and Ollama is not reachable, `main.ts` throws and the service shows the error instead of starting with a dead endpoint; `.const()` re-runs it when the address changes. Local configuration takes precedence over a stored Gateway key and never falls back to cloud inference. Without a model, a configured Gateway key selects explicit `LEGACY_GATEWAY`; with neither, inference is disabled.
+**Configure Local Inference** stores `modelId` and `maxOutputTokens` in `store.json` under `agent.localInference`. The endpoint is never an input: when a model is set, `dependencies.ts` enables the optional `ollama` dependency (`sdk.Dependency.optional`, `>=0.34.0:0`, running, health check `primary`) and `main.ts` resolves its bridge address with `sdk.host.getBridgeAddress(effects, { packageId: 'ollama', hostId: 'api-multi', internalPort: 11434 })`, which is the only route from this container to another package (`10.0.3.1:<assigned port>`; `.embassy` and loopback names do not reach it). `main.ts` then selects `LOCAL`, passes `CRM_LOCAL_INFERENCE_JSON` with `baseURL: http://<bridge>/v1` and the fixed 4096-token context, and allow-lists the bridge host in `CRM_LOCAL_INFERENCE_ALLOWED_HOSTS`. If a model is set and Ollama is not reachable, `main.ts` throws and the service shows the error instead of starting with a dead endpoint; `.const()` re-runs it when the address changes. Local configuration takes precedence over a stored Gateway key and never falls back to cloud inference. Without a model, a configured Gateway key selects explicit `LEGACY_GATEWAY`; with neither, inference is disabled.
 
 ## Codex
 
