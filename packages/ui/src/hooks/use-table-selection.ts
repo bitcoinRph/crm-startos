@@ -15,10 +15,19 @@ export type TableSelection = {
 	someSelected: boolean;
 };
 
-export function useTableSelection(rowIds: string[]): TableSelection {
+export function useTableSelection(
+	rowIds: string[],
+	scope = "",
+): TableSelection {
 	const [picked, setPicked] = useState<ReadonlySet<string>>(EMPTY);
 	const pageKey = [...rowIds].sort().join(" ");
 	const [syncedKey, setSyncedKey] = useState(pageKey);
+	const [syncedScope, setSyncedScope] = useState(scope);
+
+	if (syncedScope !== scope) {
+		setSyncedScope(scope);
+		setPicked(EMPTY);
+	}
 
 	if (syncedKey !== pageKey) {
 		setSyncedKey(pageKey);
