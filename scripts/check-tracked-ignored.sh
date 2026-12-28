@@ -12,3 +12,5 @@ if [ -n "$tracked_ignored" ]; then
 	echo "If the file belongs in the repo, remove its pattern from .gitignore." >&2
 	exit 1
 fi
+
+sh "$(dirname "$0")/check-startos-version.sh"
